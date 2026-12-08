@@ -133,16 +133,6 @@ class DatasetLoaderFactory:
     }
 
     @classmethod
-    def register(
-        cls,
-        extension: str,
-        loader_cls: type[JsonDatasetLoader] | type[CsvDatasetLoader],
-    ) -> None:
-        """Register a loader class for a lowercase file extension."""
-        normalized = extension.lower() if extension.startswith(".") else f".{extension.lower()}"
-        cls._registry[normalized] = loader_cls
-
-    @classmethod
     def create(
         cls,
         path: Path,

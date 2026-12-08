@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import time
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any
 
 from langchain_core.embeddings import Embeddings
 from langchain_mongodb import MongoDBAtlasVectorSearch
@@ -16,13 +16,6 @@ from pymongo.operations import SearchIndexModel
 from mug_cairo_agent.config import Settings
 from mug_cairo_agent.data.loaders import DatasetLoaderFactory
 from mug_cairo_agent.models import DatasetFieldMapping, DatasetRecord, SearchResult
-
-
-class KnowledgeBaseRetriever(Protocol):
-    """Protocol for semantic or local knowledge base retrieval."""
-
-    def similarity_search(self, query: str, k: int = 4) -> list[SearchResult]:
-        """Return top-k relevant records for a natural-language query."""
 
 
 class LocalDatasetRetriever:
@@ -39,10 +32,6 @@ class LocalDatasetRetriever:
     ) -> LocalDatasetRetriever:
         loader = DatasetLoaderFactory.create(path, field_mapping=field_mapping)
         return cls(loader.load(path))
-
-    @property
-    def record_count(self) -> int:
-        return len(self._records)
 
     def similarity_search(self, query: str, k: int = 4) -> list[SearchResult]:
         tokens = set(re.findall(r"[a-z0-9]+", query.lower()))
@@ -88,11 +77,9 @@ class VectorStoreRepository:
         embedding_key: str = "embedding",
     ) -> None:
         self._collection = collection
-        self._embeddings = embeddings
         self._index_name = index_name
         self._embedding_dimensions = embedding_dimensions
         self._similarity = similarity
-        self._text_key = text_key
         self._embedding_key = embedding_key
         self._vector_store = MongoDBAtlasVectorSearch(
             collection=collection,
@@ -120,14 +107,6 @@ class VectorStoreRepository:
             embedding_dimensions=settings.embedding_dimensions,
             similarity=settings.mongodb_vector_similarity,
         )
-
-    @property
-    def collection(self) -> Collection[dict[str, Any]]:
-        return self._collection
-
-    @property
-    def index_name(self) -> str:
-        return self._index_name
 
     def build_search_index_model(self) -> SearchIndexModel:
         """Build the PyMongo SearchIndexModel for Atlas Vector Search."""

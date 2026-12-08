@@ -9,13 +9,11 @@ from mug_cairo_agent.repositories.memory import (
     save_user_preference,
 )
 from mug_cairo_agent.repositories.vector_store import (
-    KnowledgeBaseRetriever,
     LocalDatasetRetriever,
     VectorStoreRepository,
 )
 
 __all__ = [
-    "KnowledgeBaseRetriever",
     "LocalDatasetRetriever",
     "MongoMemoryManager",
     "VectorStoreRepository",

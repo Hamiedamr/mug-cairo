@@ -89,10 +89,6 @@ class SavePreferenceInput(BaseModel):
     )
 
 
-class GetPreferencesInput(BaseModel):
-    """Validated input schema for the get_preferences tool."""
-
-
 class ToolCallTrace(BaseModel):
     """Trace record capturing a single tool invocation during an agent turn."""
 

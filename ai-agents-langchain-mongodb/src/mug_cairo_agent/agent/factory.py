@@ -19,7 +19,6 @@ from mug_cairo_agent.models import AgentContext
 from mug_cairo_agent.providers.openrouter import OpenRouterModelFactory
 from mug_cairo_agent.repositories.memory import MongoMemoryManager
 from mug_cairo_agent.repositories.vector_store import (
-    KnowledgeBaseRetriever,
     LocalDatasetRetriever,
     VectorStoreRepository,
 )
@@ -58,7 +57,7 @@ class AgentFactory:
         model_factory = OpenRouterModelFactory(active_settings, allow_placeholder_key=True)
         chat_model = model_factory.create_chat_model()
 
-        retriever: KnowledgeBaseRetriever
+        retriever: VectorStoreRepository | LocalDatasetRetriever
         if active_settings.has_mongodb_uri() and active_settings.has_openrouter_key():
             client: MongoClient[dict[str, Any]] = MongoClient(
                 active_settings.mongodb_uri.get_secret_value()

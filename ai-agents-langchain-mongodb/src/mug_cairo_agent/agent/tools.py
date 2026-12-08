@@ -18,7 +18,10 @@ from mug_cairo_agent.repositories.memory import (
     list_user_preferences,
     save_user_preference,
 )
-from mug_cairo_agent.repositories.vector_store import KnowledgeBaseRetriever
+from mug_cairo_agent.repositories.vector_store import (
+    LocalDatasetRetriever,
+    VectorStoreRepository,
+)
 
 
 def _resolve_user_id(runtime: ToolRuntime[AgentContext]) -> str:
@@ -37,7 +40,7 @@ def _resolve_user_id(runtime: ToolRuntime[AgentContext]) -> str:
 
 
 def build_agent_tools(
-    retriever: KnowledgeBaseRetriever,
+    retriever: VectorStoreRepository | LocalDatasetRetriever,
     *,
     default_top_k: int = 4,
 ) -> list[BaseTool]:
@@ -60,11 +63,12 @@ def build_agent_tools(
             query=query,
             top_k=top_k if top_k is not None else default_top_k,
         )
-        _ = _resolve_user_id(runtime)
+        user_id = _resolve_user_id(runtime)
         results = retriever.similarity_search(validated.query, k=validated.top_k)
         if not results:
             return json.dumps(
                 {
+                    "user_id": user_id,
                     "query": validated.query,
                     "count": 0,
                     "results": [],
@@ -73,6 +77,7 @@ def build_agent_tools(
             )
         return json.dumps(
             {
+                "user_id": user_id,
                 "query": validated.query,
                 "count": len(results),
                 "results": [item.model_dump() for item in results],
