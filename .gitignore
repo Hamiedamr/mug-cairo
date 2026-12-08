@@ -1,0 +1,19 @@
+# Python virtual environments and bytecode
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Testing, linting, and packaging artifacts
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+
+# Local environment secrets and LangGraph dev state
+.env
+.env.*
+!.env.example
+.langgraph_api/

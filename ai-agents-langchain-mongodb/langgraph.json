@@ -1,0 +1,8 @@
+{
+  "dependencies": ["."],
+  "graphs": {
+    "mug_cairo_agent": "./src/mug_cairo_agent/agent/graph.py:graph"
+  },
+  "env": ".env",
+  "python_version": "3.11"
+}

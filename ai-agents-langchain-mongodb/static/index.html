@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MUG Cairo | AI Agents with LangChain and MongoDB</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">MUG CAIRO</div>
+      <div>
+        <h1>AI Agents with LangChain and MongoDB Atlas</h1>
+        <p class="subtitle">
+          Perception, Reasoning, Tool Calling, Atlas Vector Search, MongoDBSaver, and MongoDBStore
+        </p>
+      </div>
+    </div>
+    <div id="health-pill" class="health-pill health-loading">Checking backend...</div>
+  </header>
+
+  <section class="controls-bar" aria-label="Session and memory controls">
+    <div class="control-group">
+      <label for="user-id-input">User ID (MongoDBStore namespace)</label>
+      <input id="user-id-input" type="text" value="cairo_demo_user" autocomplete="off" />
+    </div>
+    <div class="control-group">
+      <label for="thread-id-input">Thread ID (MongoDBSaver session)</label>
+      <input id="thread-id-input" type="text" value="thread-demo-1" autocomplete="off" />
+    </div>
+    <div class="control-actions">
+      <button id="load-thread-btn" type="button" class="btn btn-secondary">Load Thread</button>
+      <button id="new-thread-btn" type="button" class="btn btn-primary">
+        New Thread (Keep User)
+      </button>
+    </div>
+  </section>
+
+  <section class="quick-prompts" aria-label="Quick demo prompts">
+    <span class="quick-label">Quick Demo Prompts:</span>
+    <button
+      type="button"
+      class="prompt-chip"
+      data-prompt="Remember that I prefer sci-fi thrillers with philosophical themes and concise recommendations."
+    >
+      1. Save Preference
+    </button>
+    <button
+      type="button"
+      class="prompt-chip"
+      data-prompt="Search the knowledge base for movies about space exploration or artificial intelligence."
+    >
+      2. Search Knowledge Base
+    </button>
+    <button
+      type="button"
+      class="prompt-chip"
+      data-prompt="Based on my saved preferences, recommend two titles from the knowledge base and explain why."
+    >
+      3. Personalized Recommendation
+    </button>
+    <button
+      type="button"
+      class="prompt-chip"
+      data-prompt="What do you remember about my saved preferences?"
+    >
+      4. Verify Cross-Thread Memory
+    </button>
+  </section>
+
+  <main class="workspace">
+    <section class="panel chat-panel" aria-label="Agent conversation">
+      <div class="panel-header">
+        <h2>Agent Conversation</h2>
+        <span id="session-indicator" class="meta-tag">user: cairo_demo_user | thread: thread-demo-1</span>
+      </div>
+      <div id="chat-messages" class="chat-messages" role="log" aria-live="polite">
+        <div class="empty-state">
+          Start a conversation or click one of the quick demo prompts above. Use
+          <strong>New Thread (Keep User)</strong> to prove long-term memory persists across
+          fresh short-term checkpoints.
+        </div>
+      </div>
+      <form id="chat-form" class="chat-form">
+        <input
+          id="message-input"
+          type="text"
+          placeholder="Ask the agent to search the knowledge base or remember a preference..."
+          autocomplete="off"
+          required
+        />
+        <button id="send-btn" type="submit" class="btn btn-primary">Send</button>
+      </form>
+    </section>
+
+    <aside class="inspector-column">
+      <section class="panel inspector-panel" aria-label="Live tool call traces">
+        <div class="panel-header">
+          <h2>Live Tool-Call Traces</h2>
+          <span id="trace-count" class="meta-tag">0 calls</span>
+        </div>
+        <div id="tool-traces" class="inspector-body">
+          <div class="empty-state">Tool invocations for the active turn appear here.</div>
+        </div>
+      </section>
+
+      <section class="panel inspector-panel" aria-label="Long-term memory store">
+        <div class="panel-header">
+          <h2>Long-Term Memory (MongoDBStore)</h2>
+          <div class="inline-actions">
+            <button id="refresh-prefs-btn" type="button" class="btn btn-ghost">Refresh</button>
+            <button id="clear-prefs-btn" type="button" class="btn btn-danger">Clear All</button>
+          </div>
+        </div>
+        <div id="prefs-namespace" class="namespace-banner">
+          Namespace: ("preferences", "cairo_demo_user")
+        </div>
+        <div id="preferences-list" class="inspector-body">
+          <div class="empty-state">No long-term preferences stored for this user yet.</div>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <footer class="statusbar">
+    <span id="status-details">Waiting for /api/health...</span>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
