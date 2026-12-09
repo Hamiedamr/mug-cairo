@@ -23,6 +23,9 @@ dependencies = [
     "uvicorn[standard]>=0.32.0",
 ]
 
+[project.scripts]
+mug-cairo-demo = "mug_cairo_agent.api.app:run"
+
 [dependency-groups]
 dev = [
     "httpx>=0.28.0",

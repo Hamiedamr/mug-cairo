@@ -39,11 +39,13 @@ def parse_args() -> argparse.Namespace:
         "--wait-index",
         action="store_true",
         help=(
-            "Wait until the Atlas Vector Search index becomes queryable "
-            "(requires --ensure-index)."
+            "Wait until the Atlas Vector Search index becomes queryable (requires --ensure-index)."
         ),
     )
-    return parser.parse_args()
+    args = parser.parse_args()
+    if args.wait_index and not args.ensure_index:
+        parser.error("--wait-index requires --ensure-index")
+    return args
 
 
 def main() -> int:

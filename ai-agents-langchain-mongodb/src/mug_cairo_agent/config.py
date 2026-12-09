@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -9,16 +10,38 @@ from typing import Literal
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from mug_cairo_agent.models import DatasetFieldMapping
+from mug_cairo_agent.models import MAX_RETRIEVAL_TOP_K, DatasetFieldMapping
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+PROJECT_ROOT_ENV_VAR = "MUG_CAIRO_PROJECT_ROOT"
+
+
+def _detect_project_root() -> Path:
+    """Locate the directory holding static/, data/, and .env.
+
+    Order: explicit MUG_CAIRO_PROJECT_ROOT override, then the source checkout (when this
+    package runs from src/ next to pyproject.toml), then the current working directory
+    (for non-editable installs where the package lives in site-packages).
+    """
+    override = os.environ.get(PROJECT_ROOT_ENV_VAR, "").strip()
+    if override:
+        return Path(override).resolve()
+    source_root = Path(__file__).resolve().parents[2]
+    if (source_root / "pyproject.toml").is_file():
+        return source_root
+    return Path.cwd().resolve()
+
+
+PROJECT_ROOT = _detect_project_root()
+DATA_DIR = PROJECT_ROOT / "data"
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
 
 
 class Settings(BaseSettings):
     """Application settings loaded from environment variables and .env files."""
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        # Project .env is always found regardless of CWD; a CWD .env (loaded last) overrides it.
+        env_file=(PROJECT_ROOT / ".env", ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -50,12 +73,16 @@ class Settings(BaseSettings):
     dataset_id_field: str = Field(default="id")
     dataset_title_field: str = Field(default="title")
     dataset_content_field: str = Field(default="content")
-    retrieval_top_k: int = Field(default=4, ge=1, le=20)
+    retrieval_top_k: int = Field(default=4, ge=1, le=MAX_RETRIEVAL_TOP_K)
 
     # Demo server defaults
     default_user_id: str = Field(default="cairo_demo_user")
     app_host: str = Field(default="127.0.0.1")
     app_port: int = Field(default=8000, ge=1, le=65535)
+
+    # Admin key guarding destructive endpoints such as POST /api/ingest. When unset,
+    # those endpoints only accept requests from loopback clients.
+    admin_api_key: SecretStr = Field(default=SecretStr(""))
 
     def has_openrouter_key(self) -> bool:
         """Return True when a non-empty OpenRouter API key is configured."""
@@ -64,6 +91,10 @@ class Settings(BaseSettings):
     def has_mongodb_uri(self) -> bool:
         """Return True when a non-empty MongoDB Atlas URI is configured."""
         return bool(self.mongodb_uri.get_secret_value().strip())
+
+    def has_admin_api_key(self) -> bool:
+        """Return True when an admin API key is configured."""
+        return bool(self.admin_api_key.get_secret_value().strip())
 
     def dataset_field_mapping(self) -> DatasetFieldMapping:
         """Return the configured field mapping for dataset ingestion."""
@@ -78,10 +109,7 @@ class Settings(BaseSettings):
         candidate = Path(override) if override is not None else self.dataset_path
         if candidate.is_absolute() or candidate.exists():
             return candidate
-        project_candidate = PROJECT_ROOT / candidate
-        if project_candidate.exists():
-            return project_candidate
-        return project_candidate
+        return PROJECT_ROOT / candidate
 
 
 @lru_cache(maxsize=1)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import atexit
 from collections.abc import Sequence
 from typing import Any
 
@@ -62,6 +63,8 @@ class AgentFactory:
             client: MongoClient[dict[str, Any]] = MongoClient(
                 active_settings.mongodb_uri.get_secret_value()
             )
+            # The Studio graph lives for the whole process; close the pool on shutdown.
+            atexit.register(client.close)
             embeddings = model_factory.create_embeddings()
             retriever = VectorStoreRepository.from_settings(
                 active_settings,
@@ -75,7 +78,11 @@ class AgentFactory:
                 field_mapping=active_settings.dataset_field_mapping(),
             )
 
-        tools = build_agent_tools(retriever, default_top_k=active_settings.retrieval_top_k)
+        tools = build_agent_tools(
+            retriever,
+            default_top_k=active_settings.retrieval_top_k,
+            default_user_id=active_settings.default_user_id,
+        )
         return cls.create(
             model=chat_model,
             tools=tools,
@@ -96,6 +103,7 @@ class AgentFactory:
         tools = build_agent_tools(
             vector_store_repo,
             default_top_k=settings.retrieval_top_k,
+            default_user_id=settings.default_user_id,
         )
         return cls.create(
             model=chat_model,

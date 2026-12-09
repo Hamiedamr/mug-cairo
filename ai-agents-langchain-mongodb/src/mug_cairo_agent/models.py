@@ -6,7 +6,9 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 from langchain_core.documents import Document
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+
+MAX_RETRIEVAL_TOP_K = 10
 
 
 class DatasetFieldMapping(BaseModel):
@@ -64,13 +66,16 @@ class SearchKnowledgeBaseInput(BaseModel):
     top_k: int = Field(
         default=4,
         ge=1,
-        le=10,
+        le=MAX_RETRIEVAL_TOP_K,
         description="Maximum number of matching documents to return.",
     )
 
 
 class SavePreferenceInput(BaseModel):
     """Validated input for the save_preference tool."""
+
+    # Strip before min_length runs so whitespace-only keys and values are rejected.
+    model_config = ConfigDict(str_strip_whitespace=True)
 
     key: str = Field(
         ...,
@@ -105,7 +110,7 @@ class PreferenceRecord(BaseModel):
     key: str
     value: str
     category: str = "general"
-    updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    updated_at: datetime | None = Field(default_factory=lambda: datetime.now(UTC))
 
 
 class ChatMessageRecord(BaseModel):
@@ -120,7 +125,11 @@ class ChatMessageRecord(BaseModel):
 class ChatRequest(BaseModel):
     """FastAPI request payload for a single agent chat turn."""
 
-    user_id: str = Field(default="cairo_demo_user", min_length=1)
+    user_id: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Defaults to the DEFAULT_USER_ID setting when omitted.",
+    )
     thread_id: str = Field(..., min_length=1)
     message: str = Field(..., min_length=1)
 

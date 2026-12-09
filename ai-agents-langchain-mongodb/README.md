@@ -37,13 +37,13 @@ Edit `.env` and fill in `OPENROUTER_API_KEY` and `MONGODB_URI`.
 
 ## MongoDB Atlas Vector Search Setup & Dataset Ingestion
 
-Create the Atlas Vector Search index programmatically (1536 dimensions, cosine similarity by default):
+Create the Atlas Vector Search index programmatically (1536 dimensions, cosine similarity by default). The app never creates the index implicitly, so run this (or pass `--ensure-index` to the ingestion script) once per cluster. If `EMBEDDING_DIMENSIONS` or `MONGODB_VECTOR_SIMILARITY` later change, the same command updates the existing index in place; re-ingest afterwards so stored embeddings match:
 
 ```powershell
 uv run python scripts/setup_atlas_index.py --wait
 ```
 
-Ingest the bundled default dataset (`data/sample_movies.json`), clearing existing documents and ensuring the vector index exists:
+Ingest the bundled default dataset (`data/sample_movies.json`), ensuring the vector index exists. `--clear` removes documents that are not in the dataset, and only after the new records were embedded and written, so a failed embedding run leaves the existing data intact:
 
 ```powershell
 uv run python scripts/ingest_dataset.py --ensure-index --clear
@@ -81,10 +81,22 @@ uv run langgraph dev
 Start the FastAPI server with MongoDB Atlas short-term (`MongoDBSaver`) and long-term (`MongoDBStore`) memory attached in the application lifespan:
 
 ```powershell
-uv run uvicorn mug_cairo_agent.api.app:app --reload --host 127.0.0.1 --port 8000
+uv run mug-cairo-demo
 ```
 
+This binds to `APP_HOST`:`APP_PORT` from `.env` (default `127.0.0.1:8000`). For auto-reload during development, use `uv run uvicorn mug_cairo_agent.api.app:app --reload --host 127.0.0.1 --port 8000` instead.
+
 Open `http://127.0.0.1:8000` in your browser.
+
+### Security Notes
+
+The demo has no per-user authentication: any client that can reach the server can read or delete any `user_id`'s preferences. Keep `APP_HOST` on `127.0.0.1` unless you trust the network.
+
+`POST /api/ingest` is restricted further:
+
+- It only accepts the configured `DATASET_PATH` or files under `data/`.
+- Without `ADMIN_API_KEY`, it only accepts requests from localhost.
+- With `ADMIN_API_KEY` set, callers must send it in an `X-Admin-Key` header.
 
 ### Live Demo Walkthrough
 
