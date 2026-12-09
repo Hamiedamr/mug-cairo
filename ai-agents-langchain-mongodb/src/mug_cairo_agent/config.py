@@ -56,7 +56,7 @@ class Settings(BaseSettings):
     # Set for reasoning models (e.g. deepseek/deepseek-r1) to stream thinking events.
     openrouter_reasoning_effort: (
         Literal["xhigh", "high", "medium", "low", "minimal", "none"] | None
-    ) = Field(default=None)
+    ) = Field(default="medium")
     openrouter_app_url: str = Field(default="https://github.com/Hamiedamr/mug-cairo")
     openrouter_app_title: str = Field(default="MUG Cairo AI Agents Demo")
 
