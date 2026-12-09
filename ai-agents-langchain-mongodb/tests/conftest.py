@@ -1,30 +1,58 @@
-"""Shared pytest fixtures including a deterministic tool-calling fake chat model."""
+"""Shared pytest fixtures including a deterministic, streaming, tool-calling fake chat model."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import json
+import re
+from collections.abc import AsyncIterator, Sequence
 from typing import Any
 
 import pytest
-from langchain_core.callbacks import CallbackManagerForLLMRun
+from langchain_core.callbacks import AsyncCallbackManagerForLLMRun, CallbackManagerForLLMRun
 from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
-from langchain_core.outputs import ChatGeneration, ChatResult
+from langchain_core.messages import (
+    AIMessage,
+    AIMessageChunk,
+    BaseMessage,
+    HumanMessage,
+    SystemMessage,
+    ToolMessage,
+)
+from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
+from langchain_core.tools import BaseTool
+from langchain_core.vectorstores import InMemoryVectorStore
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.store.memory import InMemoryStore
+from pydantic import BaseModel, Field, SecretStr
+from pydantic_settings import SettingsConfigDict
 
-from mug_cairo_agent.agent.factory import AgentFactory
-from mug_cairo_agent.agent.service import AgentService
-from mug_cairo_agent.agent.tools import build_agent_tools
+from mug_cairo_agent.agent.graph import build_agent
+from mug_cairo_agent.api.dependencies import AppRuntime
 from mug_cairo_agent.config import Settings
-from mug_cairo_agent.models import DatasetRecord, SearchResult
-from mug_cairo_agent.repositories.vector_store import LocalDatasetRetriever
+from mug_cairo_agent.data.loaders import load_documents
+from mug_cairo_agent.repositories.vector_store import create_in_memory_vector_store
+
+TEST_ADMIN_KEY = "test-admin-key"
+
+
+class OfflineSettings(Settings):
+    """Settings that skip .env files, so tests see only explicit values and env vars."""
+
+    model_config = SettingsConfigDict(env_file=None)
+
+
+def tool_call_json_schema(tool: BaseTool) -> dict[str, Any]:
+    """Return the JSON schema the model sees for a tool's arguments."""
+    schema = tool.tool_call_schema
+    assert isinstance(schema, type) and issubclass(schema, BaseModel)
+    return schema.model_json_schema()
 
 
 class FakeToolCallingChatModel(BaseChatModel):
-    """Deterministic BaseChatModel supporting bind_tools() for offline agent tests."""
+    """Deterministic chat model: tool calls, then a streamed reasoning + text answer."""
 
     call_counter: int = 0
+    system_prompts: list[str] = Field(default_factory=list)
 
     @property
     def _llm_type(self) -> str:
@@ -39,6 +67,41 @@ class FakeToolCallingChatModel(BaseChatModel):
     ) -> FakeToolCallingChatModel:
         return self
 
+    def _reply(self, messages: list[BaseMessage]) -> AIMessage:
+        if messages and isinstance(messages[0], SystemMessage):
+            self.system_prompts.append(str(messages[0].content))
+
+        if messages and isinstance(messages[-1], ToolMessage):
+            tool_msg = messages[-1]
+            return AIMessage(content=f"Grounded answer from {tool_msg.name}: {tool_msg.text}")
+
+        last_human = next(
+            (str(m.content) for m in reversed(messages) if isinstance(m, HumanMessage)), ""
+        )
+        lowered = last_human.lower()
+        self.call_counter += 1
+        call_id = f"fake-call-{self.call_counter}"
+
+        call: tuple[str, dict[str, Any]] | None = None
+        if "what do you remember" in lowered or "my preferences" in lowered:
+            call = ("get_preferences", {})
+        elif "remember" in lowered and ("prefer" in lowered or "like" in lowered):
+            call = (
+                "save_preference",
+                {
+                    "key": "favorite_genre",
+                    "value": "sci-fi thrillers with philosophical themes",
+                    "category": "genre",
+                },
+            )
+        elif "search" in lowered or "recommend" in lowered or "space" in lowered:
+            call = ("search_knowledge_base", {"query": last_human})
+
+        if call is None:
+            return AIMessage(content=f"Acknowledged: {last_human}")
+        name, args = call
+        return AIMessage(content="", tool_calls=[{"id": call_id, "name": name, "args": args}])
+
     def _generate(
         self,
         messages: list[BaseMessage],
@@ -46,138 +109,85 @@ class FakeToolCallingChatModel(BaseChatModel):
         run_manager: CallbackManagerForLLMRun | None = None,
         **kwargs: Any,
     ) -> ChatResult:
-        if messages and isinstance(messages[-1], ToolMessage):
-            tool_msg = messages[-1]
-            reply = AIMessage(content=f"Grounded answer from {tool_msg.name}: {tool_msg.content}")
-            return ChatResult(generations=[ChatGeneration(message=reply)])
+        return ChatResult(generations=[ChatGeneration(message=self._reply(messages))])
 
-        last_human = ""
-        for msg in reversed(messages):
-            if isinstance(msg, HumanMessage):
-                last_human = str(msg.content)
-                break
-
-        lowered = last_human.lower()
-        self.call_counter += 1
-        call_id = f"fake-call-{self.call_counter}"
-
-        if "what do you remember" in lowered or "my preferences" in lowered:
-            msg = AIMessage(
-                content="",
-                tool_calls=[
-                    {
-                        "id": call_id,
-                        "name": "get_preferences",
-                        "args": {},
-                    }
-                ],
-            )
-        elif "remember" in lowered and ("prefer" in lowered or "like" in lowered):
-            msg = AIMessage(
-                content="",
-                tool_calls=[
-                    {
-                        "id": call_id,
-                        "name": "save_preference",
-                        "args": {
-                            "key": "favorite_genre",
-                            "value": "sci-fi thrillers with philosophical themes",
-                            "category": "genre",
-                        },
-                    }
-                ],
-            )
-        elif "search" in lowered or "recommend" in lowered or "space" in lowered:
-            msg = AIMessage(
-                content="",
-                tool_calls=[
-                    {
-                        "id": call_id,
-                        "name": "search_knowledge_base",
-                        "args": {
-                            "query": last_human,
-                            "top_k": 3,
-                        },
-                    }
-                ],
-            )
-        else:
-            msg = AIMessage(content=f"Acknowledged: {last_human}")
-
-        return ChatResult(generations=[ChatGeneration(message=msg)])
-
-
-class FakeVectorStoreRepo:
-    """In-memory stand-in for VectorStoreRepository used by API ingestion tests."""
-
-    def __init__(self, initial_records: list[DatasetRecord]) -> None:
-        self._records = list(initial_records)
-        self.index_ensured = False
-
-    def ensure_vector_index(
+    async def _agenerate(
         self,
-        *,
-        wait_until_ready: bool = False,
-        timeout_seconds: int = 120,
-    ) -> dict[str, Any]:
-        self.index_ensured = True
-        return {
-            "index_name": "vector_index",
-            "action": "created",
-            "status": "READY",
-            "queryable": True,
-        }
+        messages: list[BaseMessage],
+        stop: list[str] | None = None,
+        run_manager: AsyncCallbackManagerForLLMRun | None = None,
+        **kwargs: Any,
+    ) -> ChatResult:
+        return self._generate(messages, stop=stop, **kwargs)
 
-    def ingest_records(
+    async def _astream(
         self,
-        records: list[DatasetRecord],
-        *,
-        clear_existing: bool = False,
-    ) -> int:
-        if clear_existing:
-            self._records.clear()
-        self._records.extend(records)
-        return len(records)
+        messages: list[BaseMessage],
+        stop: list[str] | None = None,
+        run_manager: AsyncCallbackManagerForLLMRun | None = None,
+        **kwargs: Any,
+    ) -> AsyncIterator[ChatGenerationChunk]:
+        reply = self._reply(messages)
+        if reply.tool_calls:
+            call = reply.tool_calls[0]
+            yield ChatGenerationChunk(
+                message=AIMessageChunk(
+                    content="",
+                    tool_call_chunks=[
+                        {
+                            "name": call["name"],
+                            "args": json.dumps(call["args"]),
+                            "id": call["id"],
+                            "index": 0,
+                        }
+                    ],
+                )
+            )
+            return
+        yield ChatGenerationChunk(
+            message=AIMessageChunk(
+                content=[{"type": "reasoning", "reasoning": "Considering the tool output. "}]
+            )
+        )
+        for token in re.findall(r"\S+\s*", reply.text):
+            yield ChatGenerationChunk(message=AIMessageChunk(content=token))
 
-    def similarity_search(self, query: str, k: int = 4) -> list[SearchResult]:
-        return LocalDatasetRetriever(self._records).similarity_search(query, k=k)
 
-    def document_count(self) -> int:
-        return len(self._records)
+@pytest.fixture
+def anyio_backend() -> str:
+    """Run @pytest.mark.anyio tests on asyncio."""
+    return "asyncio"
 
 
 @pytest.fixture
 def demo_settings() -> Settings:
     """Return Settings with deterministic offline test values."""
-    return Settings(
-        _env_file=None,
-        openrouter_api_key="test-openrouter-key",
-        mongodb_uri="mongodb+srv://user:pass@cluster.example.mongodb.net/",
+    return OfflineSettings(
+        openrouter_api_key=SecretStr("test-openrouter-key"),
+        mongodb_uri=SecretStr("mongodb+srv://user:pass@cluster.example.mongodb.net/"),
+        admin_api_key=SecretStr(TEST_ADMIN_KEY),
     )
 
 
 @pytest.fixture
-def in_memory_agent_service(demo_settings: Settings) -> AgentService:
-    """Build a full AgentService backed by real create_agent, InMemorySaver, and InMemoryStore."""
-    dataset_path = demo_settings.resolve_dataset_path()
-    local_retriever = LocalDatasetRetriever.from_path(
-        dataset_path,
-        field_mapping=demo_settings.dataset_field_mapping(),
+def fake_model() -> FakeToolCallingChatModel:
+    return FakeToolCallingChatModel(system_prompts=[])
+
+
+@pytest.fixture
+def in_memory_runtime(demo_settings: Settings, fake_model: FakeToolCallingChatModel) -> AppRuntime:
+    """Full AppRuntime on real create_agent with in-memory vector store, saver, and store."""
+    vector_store: InMemoryVectorStore = create_in_memory_vector_store(
+        load_documents(demo_settings.resolve_dataset_path())
     )
-    fake_repo = FakeVectorStoreRepo(local_retriever._records)
-    tools = build_agent_tools(fake_repo, default_top_k=3)
-    checkpointer = InMemorySaver()
     store = InMemoryStore()
-    agent = AgentFactory.create(
-        model=FakeToolCallingChatModel(),
-        tools=tools,
-        checkpointer=checkpointer,
-        store=store,
+    agent = build_agent(
+        fake_model, vector_store, checkpointer=InMemorySaver(), store=store, top_k=3
     )
-    return AgentService(
+    return AppRuntime(
         agent=agent,
         store=store,
+        vector_store=vector_store,
         settings=demo_settings,
-        vector_store_repo=fake_repo,  # type: ignore[arg-type]
         mode="test-inmemory",
     )

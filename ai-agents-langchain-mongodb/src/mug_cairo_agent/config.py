@@ -10,7 +10,7 @@ from typing import Literal
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from mug_cairo_agent.models import MAX_RETRIEVAL_TOP_K, DatasetFieldMapping
+from mug_cairo_agent.models import MAX_RETRIEVAL_TOP_K
 
 PROJECT_ROOT_ENV_VAR = "MUG_CAIRO_PROJECT_ROOT"
 
@@ -53,6 +53,10 @@ class Settings(BaseSettings):
     openrouter_embedding_model: str = Field(default="openai/text-embedding-3-small")
     embedding_dimensions: int = Field(default=1536, ge=1)
     openrouter_temperature: float = Field(default=0.2, ge=0.0, le=2.0)
+    # Set for reasoning models (e.g. deepseek/deepseek-r1) to stream thinking events.
+    openrouter_reasoning_effort: (
+        Literal["xhigh", "high", "medium", "low", "minimal", "none"] | None
+    ) = Field(default=None)
     openrouter_app_url: str = Field(default="https://github.com/Hamiedamr/mug-cairo")
     openrouter_app_title: str = Field(default="MUG Cairo AI Agents Demo")
 
@@ -95,14 +99,6 @@ class Settings(BaseSettings):
     def has_admin_api_key(self) -> bool:
         """Return True when an admin API key is configured."""
         return bool(self.admin_api_key.get_secret_value().strip())
-
-    def dataset_field_mapping(self) -> DatasetFieldMapping:
-        """Return the configured field mapping for dataset ingestion."""
-        return DatasetFieldMapping(
-            id_field=self.dataset_id_field,
-            title_field=self.dataset_title_field,
-            content_field=self.dataset_content_field,
-        )
 
     def resolve_dataset_path(self, override: str | Path | None = None) -> Path:
         """Resolve a dataset path against CWD or the project root directory."""

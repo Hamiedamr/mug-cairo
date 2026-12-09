@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#001620" />
   <title>MUG Cairo | AI Agents with LangChain and MongoDB</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
@@ -38,7 +39,7 @@
   </section>
 
   <section class="quick-prompts" aria-label="Quick demo prompts">
-    <span class="quick-label">Quick Demo Prompts:</span>
+    <span class="quick-label">Quick prompts:</span>
     <button
       type="button"
       class="prompt-chip"
@@ -73,7 +74,7 @@
     <section class="panel chat-panel" aria-label="Agent conversation">
       <div class="panel-header">
         <h2>Agent Conversation</h2>
-        <span id="session-indicator" class="meta-tag">user: cairo_demo_user | thread: thread-demo-1</span>
+        <span id="session-indicator" class="meta-tag meta-truncate">user: cairo_demo_user | thread: thread-demo-1</span>
       </div>
       <div id="chat-messages" class="chat-messages" role="log" aria-live="polite">
         <div class="empty-state">
@@ -82,19 +83,35 @@
           fresh short-term checkpoints.
         </div>
       </div>
+      <button id="jump-latest-btn" type="button" class="jump-latest" hidden>
+        &darr; Jump to latest
+      </button>
       <form id="chat-form" class="chat-form">
-        <input
+        <textarea
           id="message-input"
-          type="text"
+          rows="1"
           placeholder="Ask the agent to search the knowledge base or remember a preference..."
           autocomplete="off"
-          required
-        />
+          aria-label="Message"
+        ></textarea>
         <button id="send-btn" type="submit" class="btn btn-primary">Send</button>
       </form>
+      <p class="composer-hint">Enter to send &middot; Shift+Enter for a new line</p>
     </section>
 
     <aside class="inspector-column">
+      <section class="panel inspector-panel" aria-label="Model thinking">
+        <div class="panel-header">
+          <h2>Model Thinking</h2>
+          <span id="thinking-status" class="meta-tag">idle</span>
+        </div>
+        <div id="thinking-output" class="inspector-body thinking-body">
+          <div class="empty-state">
+            Reasoning tokens from thinking models stream here, separately from the reply.
+          </div>
+        </div>
+      </section>
+
       <section class="panel inspector-panel" aria-label="Live tool call traces">
         <div class="panel-header">
           <h2>Live Tool-Call Traces</h2>
@@ -124,7 +141,7 @@
   </main>
 
   <footer class="statusbar">
-    <span id="status-details">Waiting for /api/health...</span>
+    <span id="status-details" class="status-details">Waiting for /api/health...</span>
   </footer>
 
   <script src="/static/app.js"></script>

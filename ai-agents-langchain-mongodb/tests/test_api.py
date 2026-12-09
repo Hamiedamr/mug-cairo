@@ -1,36 +1,42 @@
-"""Integration tests for FastAPI REST endpoints and static HTML/CSS/JS routes."""
+"""Integration tests for FastAPI REST and SSE endpoints and static HTML/CSS/JS routes."""
 
 from __future__ import annotations
 
+import json
+from typing import Any
+
+import pytest
 from fastapi.testclient import TestClient
 
-from mug_cairo_agent.agent.service import AgentService
 from mug_cairo_agent.api.app import create_app
+from mug_cairo_agent.api.dependencies import AppRuntime
 from mug_cairo_agent.config import Settings
+from tests.conftest import TEST_ADMIN_KEY
+
+ADMIN_HEADERS = {"X-Admin-Key": TEST_ADMIN_KEY}
+
+
+def _sse_events(text: str) -> list[dict[str, Any]]:
+    return [json.loads(f[6:]) for f in text.split("\n\n") if f.startswith("data: ")]
 
 
 def test_static_frontend_and_health_routes(
-    demo_settings: Settings,
-    in_memory_agent_service: AgentService,
+    demo_settings: Settings, in_memory_runtime: AppRuntime
 ) -> None:
-    app = create_app(demo_settings, agent_service=in_memory_agent_service)
+    app = create_app(demo_settings, runtime=in_memory_runtime)
     with TestClient(app) as client:
-        index_res = client.get("/")
-        assert index_res.status_code == 200
-        assert "New Thread (Keep User)" in index_res.text
-        assert "Long-Term Memory (MongoDBStore)" in index_res.text
+        index = client.get("/")
+        assert index.status_code == 200
+        assert "New Thread (Keep User)" in index.text
+        assert "Long-Term Memory (MongoDBStore)" in index.text
+        assert 'id="thinking-output"' in index.text
 
-        css_res = client.get("/static/styles.css")
-        assert css_res.status_code == 200
-        assert "--accent" in css_res.text
+        assert "--accent" in client.get("/static/styles.css").text
 
-        js_res = client.get("/static/app.js")
-        assert js_res.status_code == 200
-        assert "/api/chat" in js_res.text
+        js = client.get("/static/app.js").text
+        assert "/api/chat/stream" in js
 
-        health_res = client.get("/api/health")
-        assert health_res.status_code == 200
-        health = health_res.json()
+        health = client.get("/api/health").json()
         assert health["status"] == "ok"
         assert health["chat_model"] == "openai/gpt-4.1-mini"
         assert health["document_count"] >= 10
@@ -38,11 +44,16 @@ def test_static_frontend_and_health_routes(
 
 def test_chat_thread_preferences_and_ingest_endpoints(
     demo_settings: Settings,
-    in_memory_agent_service: AgentService,
+    in_memory_runtime: AppRuntime,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    app = create_app(demo_settings, agent_service=in_memory_agent_service)
+    async def fake_ensure_index(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        return {"index_name": "vector_index", "action": "created", "status": "READY"}
+
+    monkeypatch.setattr("mug_cairo_agent.api.routes.ensure_vector_index", fake_ensure_index)
+    app = create_app(demo_settings, runtime=in_memory_runtime)
     with TestClient(app) as client:
-        chat_res = client.post(
+        chat = client.post(
             "/api/chat",
             json={
                 "user_id": "tarek_cairo",
@@ -50,39 +61,61 @@ def test_chat_thread_preferences_and_ingest_endpoints(
                 "message": "Remember that I prefer sci-fi thrillers.",
             },
         )
-        assert chat_res.status_code == 200
-        chat_data = chat_res.json()
-        assert chat_data["user_id"] == "tarek_cairo"
-        assert chat_data["thread_id"] == "t-api-1"
-        assert chat_data["tool_calls"][0]["name"] == "save_preference"
-        assert len(chat_data["preferences"]) == 1
+        assert chat.status_code == 200
+        data = chat.json()
+        assert data["user_id"] == "tarek_cairo"
+        assert data["tool_calls"][0]["name"] == "save_preference"
+        assert len(data["preferences"]) == 1
 
-        thread_res = client.get("/api/threads/t-api-1")
-        assert thread_res.status_code == 200
-        thread_data = thread_res.json()
-        assert thread_data["thread_id"] == "t-api-1"
-        assert len(thread_data["messages"]) >= 2
+        thread = client.get("/api/threads/t-api-1").json()
+        assert thread["thread_id"] == "t-api-1"
+        assert len(thread["messages"]) >= 2
 
-        prefs_res = client.get("/api/users/tarek_cairo/preferences")
-        assert prefs_res.status_code == 200
-        prefs_data = prefs_res.json()
-        assert prefs_data["namespace"] == ["preferences", "tarek_cairo"]
-        assert len(prefs_data["preferences"]) == 1
+        prefs = client.get("/api/users/tarek_cairo/preferences").json()
+        assert prefs["namespace"] == ["preferences", "tarek_cairo"]
+        assert len(prefs["preferences"]) == 1
 
-        del_one = client.delete(
-            "/api/users/tarek_cairo/preferences",
-            params={"key": "favorite_genre"},
-        )
-        assert del_one.status_code == 200
-        assert del_one.json()["deleted_count"] == 1
-        assert del_one.json()["preferences"] == []
+        deleted = client.delete(
+            "/api/users/tarek_cairo/preferences", params={"key": "favorite_genre"}
+        ).json()
+        assert deleted["deleted_count"] == 1
+        assert deleted["preferences"] == []
 
-        ingest_res = client.post(
+        ingest = client.post(
             "/api/ingest",
             json={"clear_existing": True, "ensure_index": True},
+            headers=ADMIN_HEADERS,
         )
-        assert ingest_res.status_code == 200
-        ingest_data = ingest_res.json()
-        assert ingest_data["records_ingested"] >= 10
-        assert ingest_data["cleared_existing"] is True
-        assert ingest_data["index_status"]["status"] == "READY"
+        assert ingest.status_code == 200
+        body = ingest.json()
+        assert body["records_ingested"] >= 10
+        assert body["cleared_existing"] is True
+        assert body["index_status"]["status"] == "READY"
+
+
+def test_chat_stream_emits_thinking_token_and_tool_events(
+    demo_settings: Settings, in_memory_runtime: AppRuntime
+) -> None:
+    app = create_app(demo_settings, runtime=in_memory_runtime)
+    with TestClient(app) as client:
+        res = client.post(
+            "/api/chat/stream",
+            json={"thread_id": "t-stream", "message": "Search for space exploration movies."},
+        )
+        assert res.status_code == 200
+        assert res.headers["content-type"].startswith("text/event-stream")
+        events = _sse_events(res.text)
+
+    types = [e["type"] for e in events]
+    assert types[-1] == "done"
+    assert {"tool_call", "tool_result", "thinking", "token"} <= set(types)
+    assert types.index("tool_call") < types.index("tool_result") < types.index("thinking")
+
+    done = events[-1]
+    thinking = "".join(e["content"] for e in events if e["type"] == "thinking")
+    tokens = "".join(e["content"] for e in events if e["type"] == "token")
+    assert done["thinking"] == thinking == "Considering the tool output. "
+    assert done["reply"] == tokens
+    assert tokens.startswith("Grounded answer from search_knowledge_base")
+    assert done["user_id"] == demo_settings.default_user_id
+    assert [t["name"] for t in done["tool_calls"]] == ["search_knowledge_base"]

@@ -1,208 +1,142 @@
-"""MongoDB Atlas Vector Search repository and local Studio fallback retriever."""
+"""Vector store helpers built on MongoDBAtlasVectorSearch and InMemoryVectorStore."""
 
 from __future__ import annotations
 
-import re
-import time
-from pathlib import Path
+import asyncio
+from collections.abc import Mapping, Sequence
 from typing import Any
 
-from langchain_core.embeddings import Embeddings
+from langchain_core.documents import Document
+from langchain_core.embeddings import DeterministicFakeEmbedding, Embeddings
+from langchain_core.vectorstores import InMemoryVectorStore, VectorStore
 from langchain_mongodb import MongoDBAtlasVectorSearch
 from pymongo import MongoClient
-from pymongo.collection import Collection
-from pymongo.operations import SearchIndexModel
 
 from mug_cairo_agent.config import Settings
-from mug_cairo_agent.data.loaders import DatasetLoaderFactory
-from mug_cairo_agent.models import DatasetFieldMapping, DatasetRecord, SearchResult
 
 
-class LocalDatasetRetriever:
-    """Lightweight token-overlap retriever used only in Studio mode when Atlas is unconfigured."""
-
-    def __init__(self, records: list[DatasetRecord]) -> None:
-        self._records = records
-
-    @classmethod
-    def from_path(
-        cls,
-        path: Path,
-        field_mapping: DatasetFieldMapping | None = None,
-    ) -> LocalDatasetRetriever:
-        loader = DatasetLoaderFactory.create(path, field_mapping=field_mapping)
-        return cls(loader.load(path))
-
-    def similarity_search(self, query: str, k: int = 4) -> list[SearchResult]:
-        tokens = set(re.findall(r"[a-z0-9]+", query.lower()))
-        scored: list[tuple[float, DatasetRecord]] = []
-        for record in self._records:
-            haystack = " ".join(
-                [
-                    record.title,
-                    record.content,
-                    " ".join(str(v) for v in record.metadata.values()),
-                ]
-            ).lower()
-            haystack_tokens = set(re.findall(r"[a-z0-9]+", haystack))
-            overlap = len(tokens & haystack_tokens)
-            score = overlap / max(len(tokens), 1)
-            scored.append((score, record))
-
-        scored.sort(key=lambda item: (-item[0], item[1].title))
-        return [
-            SearchResult(
-                record_id=record.record_id,
-                title=record.title,
-                content=record.content,
-                score=round(score, 4),
-                metadata=record.metadata,
-            )
-            for score, record in scored[:k]
-        ]
+def create_atlas_vector_store(
+    settings: Settings,
+    client: MongoClient[dict[str, Any]],
+    embeddings: Embeddings,
+) -> MongoDBAtlasVectorSearch:
+    """Build the Atlas vector store; index management stays explicit (ensure_vector_index)."""
+    return MongoDBAtlasVectorSearch(
+        collection=client[settings.mongodb_db_name][settings.mongodb_vector_collection],
+        embedding=embeddings,
+        index_name=settings.mongodb_vector_index_name,
+        relevance_score_fn=settings.mongodb_vector_similarity,
+        dimensions=settings.embedding_dimensions,
+        auto_create_index=False,
+    )
 
 
-class VectorStoreRepository:
-    """Repository wrapping MongoDBAtlasVectorSearch and SearchIndexModel management."""
+def create_in_memory_vector_store(documents: Sequence[Document]) -> InMemoryVectorStore:
+    """Offline vector store for Studio without credentials and for tests."""
+    store = InMemoryVectorStore(DeterministicFakeEmbedding(size=64))
+    store.add_documents(list(documents), ids=_ids(documents))
+    return store
 
-    def __init__(
-        self,
-        collection: Collection[dict[str, Any]],
-        embeddings: Embeddings,
-        *,
-        index_name: str = "vector_index",
-        embedding_dimensions: int = 1536,
-        similarity: str = "cosine",
-        text_key: str = "text",
-        embedding_key: str = "embedding",
-    ) -> None:
-        self._collection = collection
-        self._index_name = index_name
-        self._embedding_dimensions = embedding_dimensions
-        self._similarity = similarity
-        self._embedding_key = embedding_key
-        self._vector_store = MongoDBAtlasVectorSearch(
-            collection=collection,
-            embedding=embeddings,
-            index_name=index_name,
-            text_key=text_key,
-            embedding_key=embedding_key,
-            relevance_score_fn=similarity,
-            dimensions=embedding_dimensions,
+
+def _ids(documents: Sequence[Document]) -> list[str]:
+    return [str(doc.metadata.get("record_id") or doc.id) for doc in documents]
+
+
+def _index_mismatches(
+    index_info: Mapping[str, Any], *, path: str, dimensions: int, similarity: str
+) -> list[str]:
+    definition = index_info.get("latestDefinition") or index_info.get("definition") or {}
+    expected = {"numDimensions": dimensions, "similarity": similarity}
+    current = next(
+        (
+            f
+            for f in definition.get("fields") or []
+            if f.get("type") == "vector" and f.get("path") == path
+        ),
+        None,
+    )
+    if current is None:
+        return [f"no vector field on path '{path}'"]
+    return [
+        f"{key}: index has {current.get(key)!r}, settings expect {value!r}"
+        for key, value in expected.items()
+        if current.get(key) != value
+    ]
+
+
+async def ensure_vector_index(
+    vector_store: MongoDBAtlasVectorSearch,
+    *,
+    dimensions: int,
+    similarity: str,
+    wait_until_ready: bool = False,
+    timeout_seconds: int = 120,
+) -> dict[str, Any]:
+    """Create the Atlas vector index, or update it when its definition drifted."""
+    name = vector_store._index_name
+    existing = await asyncio.to_thread(
+        lambda: list(vector_store._collection.list_search_indexes(name=name))
+    )
+    wait = float(timeout_seconds) if wait_until_ready else None
+    mismatches: list[str] = []
+    if existing:
+        mismatches = _index_mismatches(
+            existing[0],
+            path=vector_store._embedding_key or "embedding",
+            dimensions=dimensions,
+            similarity=similarity,
         )
-
-    @classmethod
-    def from_settings(
-        cls,
-        settings: Settings,
-        client: MongoClient[dict[str, Any]],
-        embeddings: Embeddings,
-    ) -> VectorStoreRepository:
-        """Build a VectorStoreRepository from application Settings and an active MongoClient."""
-        collection = client[settings.mongodb_db_name][settings.mongodb_vector_collection]
-        return cls(
-            collection=collection,
-            embeddings=embeddings,
-            index_name=settings.mongodb_vector_index_name,
-            embedding_dimensions=settings.embedding_dimensions,
-            similarity=settings.mongodb_vector_similarity,
-        )
-
-    def build_search_index_model(self) -> SearchIndexModel:
-        """Build the PyMongo SearchIndexModel for Atlas Vector Search."""
-        return SearchIndexModel(
-            definition={
-                "fields": [
-                    {
-                        "type": "vector",
-                        "path": self._embedding_key,
-                        "numDimensions": self._embedding_dimensions,
-                        "similarity": self._similarity,
-                    }
-                ]
-            },
-            name=self._index_name,
-            type="vectorSearch",
-        )
-
-    def ensure_vector_index(
-        self,
-        *,
-        wait_until_ready: bool = False,
-        timeout_seconds: int = 120,
-    ) -> dict[str, Any]:
-        """Create the Atlas Vector Search index programmatically if it does not exist."""
-        existing = list(self._collection.list_search_indexes(name=self._index_name))
-        if existing:
-            status = str(existing[0].get("status", "UNKNOWN"))
-            queryable = bool(existing[0].get("queryable", False))
-            if wait_until_ready and not queryable:
-                queryable = self._wait_for_index_ready(timeout_seconds=timeout_seconds)
-                status = "READY" if queryable else status
+        if not mismatches:
             return {
-                "index_name": self._index_name,
+                "index_name": name,
                 "action": "exists",
-                "status": status,
-                "queryable": queryable,
+                "status": str(existing[0].get("status", "UNKNOWN")),
+                "queryable": bool(existing[0].get("queryable", False)),
             }
+    await asyncio.to_thread(
+        vector_store.create_vector_search_index,
+        dimensions=dimensions,
+        update=bool(existing),
+        wait_until_complete=wait,
+    )
+    result: dict[str, Any] = {
+        "index_name": name,
+        "action": "updated" if existing else "created",
+        "status": "READY" if wait else "BUILDING",
+        "queryable": wait is not None,
+    }
+    if mismatches:
+        result["previous_mismatches"] = mismatches
+    return result
 
-        model = self.build_search_index_model()
-        created_name = self._collection.create_search_index(model=model)
-        queryable = False
-        if wait_until_ready:
-            queryable = self._wait_for_index_ready(timeout_seconds=timeout_seconds)
-        return {
-            "index_name": created_name,
-            "action": "created",
-            "status": "READY" if queryable else "BUILDING",
-            "queryable": queryable,
-        }
 
-    def _wait_for_index_ready(self, *, timeout_seconds: int = 120) -> bool:
-        deadline = time.monotonic() + timeout_seconds
-        while time.monotonic() < deadline:
-            indexes = list(self._collection.list_search_indexes(name=self._index_name))
-            if indexes and bool(indexes[0].get("queryable", False)):
-                return True
-            time.sleep(2.0)
-        return False
-
-    def ingest_records(
-        self,
-        records: list[DatasetRecord],
-        *,
-        clear_existing: bool = False,
-    ) -> int:
-        """Embed and upsert DatasetRecords into the Atlas vector collection."""
-        if clear_existing:
-            self._collection.delete_many({})
-        if not records:
-            return 0
-        documents = [record.to_document() for record in records]
-        ids = [record.record_id for record in records]
-        self._vector_store.add_documents(documents=documents, ids=ids)
-        return len(documents)
-
-    def similarity_search(self, query: str, k: int = 4) -> list[SearchResult]:
-        """Run semantic similarity search against MongoDB Atlas Vector Search."""
-        hits = self._vector_store.similarity_search_with_score(query=query, k=k)
-        results: list[SearchResult] = []
-        for doc, score in hits:
-            metadata = dict(doc.metadata)
-            record_id = str(metadata.pop("record_id", metadata.get("_id", "")))
-            title = str(metadata.pop("title", record_id or "Untitled"))
-            metadata.pop("_id", None)
-            results.append(
-                SearchResult(
-                    record_id=record_id,
-                    title=title,
-                    content=doc.page_content,
-                    score=round(float(score), 4),
-                    metadata=metadata,
-                )
+async def ingest_documents(
+    vector_store: VectorStore,
+    documents: Sequence[Document],
+    *,
+    clear_existing: bool = False,
+) -> int:
+    """Embed and upsert documents; stale ones are removed only after the write succeeded."""
+    keep_ids = _ids(documents)
+    if documents:
+        await vector_store.aadd_documents(list(documents), ids=keep_ids)
+    if clear_existing:
+        if isinstance(vector_store, MongoDBAtlasVectorSearch):
+            await asyncio.to_thread(
+                vector_store._collection.delete_many,
+                {"record_id": {"$nin": keep_ids}},
             )
-        return results
+        elif isinstance(vector_store, InMemoryVectorStore):
+            stale = [doc_id for doc_id in list(vector_store.store) if doc_id not in set(keep_ids)]
+            if stale:
+                await vector_store.adelete(ids=stale)
+    return len(documents)
 
-    def document_count(self) -> int:
-        """Return total documents currently stored in the vector collection."""
-        return int(self._collection.count_documents({}))
+
+async def count_documents(vector_store: VectorStore) -> int:
+    """Return the number of stored documents."""
+    if isinstance(vector_store, MongoDBAtlasVectorSearch):
+        return int(await asyncio.to_thread(vector_store._collection.count_documents, {}))
+    if isinstance(vector_store, InMemoryVectorStore):
+        return len(vector_store.store)
+    raise TypeError(f"Cannot count documents for {type(vector_store).__name__}.")

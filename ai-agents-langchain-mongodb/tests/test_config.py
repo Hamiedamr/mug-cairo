@@ -6,9 +6,11 @@ import re
 from pathlib import Path
 
 import pytest
+from pydantic import SecretStr
 
-from mug_cairo_agent.config import PROJECT_ROOT, Settings
-from mug_cairo_agent.providers.openrouter import OpenRouterModelFactory
+from mug_cairo_agent.config import PROJECT_ROOT
+from mug_cairo_agent.providers.openrouter import create_chat_model, create_embeddings
+from tests.conftest import OfflineSettings
 
 EMOJI_PATTERN = re.compile(
     "["
@@ -27,7 +29,7 @@ EMOJI_PATTERN = re.compile(
 
 
 def test_settings_defaults() -> None:
-    settings = Settings(_env_file=None)
+    settings = OfflineSettings()
     assert settings.openrouter_base_url == "https://openrouter.ai/api/v1"
     assert settings.openrouter_chat_model == "openai/gpt-4.1-mini"
     assert settings.openrouter_embedding_model == "openai/text-embedding-3-small"
@@ -46,47 +48,62 @@ def test_settings_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DATASET_TITLE_FIELD", "name")
     monkeypatch.setenv("DATASET_CONTENT_FIELD", "description")
 
-    settings = Settings(_env_file=None)
+    settings = OfflineSettings()
     assert settings.has_openrouter_key() is True
     assert settings.openrouter_chat_model == "openai/gpt-4.1"
     assert settings.dataset_path == Path("custom/items.csv")
-    mapping = settings.dataset_field_mapping()
-    assert mapping.id_field == "sku"
-    assert mapping.title_field == "name"
-    assert mapping.content_field == "description"
+    assert settings.dataset_id_field == "sku"
+    assert settings.dataset_title_field == "name"
+    assert settings.dataset_content_field == "description"
 
 
-def test_openrouter_factory_builds_chat_and_embeddings() -> None:
-    settings = Settings(_env_file=None, openrouter_api_key="sk-or-single-key")
-    factory = OpenRouterModelFactory(settings)
+def test_openrouter_builds_chat_and_embeddings() -> None:
+    settings = OfflineSettings(openrouter_api_key=SecretStr("sk-or-single-key"))
 
-    chat_model = factory.create_chat_model()
-    embeddings = factory.create_embeddings()
+    chat_model = create_chat_model(settings)
+    embeddings = create_embeddings(settings)
 
     assert chat_model.model_name == "openai/gpt-4.1-mini"
-    assert chat_model.openai_api_base == "https://openrouter.ai/api/v1"
-    assert chat_model.openai_api_key is not None
-    assert chat_model.openai_api_key.get_secret_value() == "sk-or-single-key"
+    assert chat_model.openrouter_api_base == "https://openrouter.ai/api/v1"
+    assert chat_model.openrouter_api_key is not None
+    assert chat_model.openrouter_api_key.get_secret_value() == "sk-or-single-key"
+    assert chat_model.reasoning is None
 
     assert embeddings.model == "openai/text-embedding-3-small"
     assert embeddings.openai_api_base == "https://openrouter.ai/api/v1"
     assert embeddings.dimensions == 1536
     assert embeddings.check_embedding_ctx_length is False
-    assert embeddings.openai_api_key is not None
+    assert isinstance(embeddings.openai_api_key, SecretStr)
     assert embeddings.openai_api_key.get_secret_value() == "sk-or-single-key"
 
 
-def test_openrouter_factory_requires_key_when_placeholder_disabled() -> None:
-    settings = Settings(_env_file=None, openrouter_api_key="")
-    factory = OpenRouterModelFactory(settings, allow_placeholder_key=False)
+def test_openrouter_requires_key_unless_placeholder_allowed() -> None:
+    settings = OfflineSettings(openrouter_api_key=SecretStr(""))
     with pytest.raises(ValueError, match="OPENROUTER_API_KEY"):
-        factory.create_chat_model()
+        create_chat_model(settings)
+    assert create_chat_model(settings, allow_placeholder_key=True) is not None
+
+
+def test_reasoning_effort_enables_openrouter_reasoning() -> None:
+    settings = OfflineSettings(
+        openrouter_api_key=SecretStr("sk-or-key"), openrouter_reasoning_effort="high"
+    )
+    assert create_chat_model(settings).reasoning == {"effort": "high", "summary": "auto"}
 
 
 def test_strictly_no_emojis_in_repository_files() -> None:
     repo_root = PROJECT_ROOT.parent
     checked_extensions = {".py", ".html", ".css", ".js", ".md", ".json", ".toml"}
-    excluded_dirs = {".git", ".venv", "__pycache__", ".pytest_cache", ".ruff_cache"}
+    excluded_dirs = {
+        ".git",
+        ".venv",
+        "__pycache__",
+        ".pytest_cache",
+        ".ruff_cache",
+        ".langgraph_api",
+        "dist",
+        "build",
+    }
 
     offenders: list[str] = []
     for file_path in repo_root.rglob("*"):

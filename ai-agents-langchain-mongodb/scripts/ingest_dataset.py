@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import sys
 from typing import Any
@@ -10,9 +11,13 @@ from typing import Any
 from pymongo import MongoClient
 
 from mug_cairo_agent.config import Settings
-from mug_cairo_agent.data.loaders import DatasetLoaderFactory
-from mug_cairo_agent.providers.openrouter import OpenRouterModelFactory
-from mug_cairo_agent.repositories.vector_store import VectorStoreRepository
+from mug_cairo_agent.data.loaders import load_documents
+from mug_cairo_agent.providers.openrouter import create_embeddings
+from mug_cairo_agent.repositories.vector_store import (
+    create_atlas_vector_store,
+    ensure_vector_index,
+    ingest_documents,
+)
 
 
 def parse_args() -> argparse.Namespace:
@@ -48,8 +53,7 @@ def parse_args() -> argparse.Namespace:
     return args
 
 
-def main() -> int:
-    args = parse_args()
+async def _run(args: argparse.Namespace) -> int:
     settings = Settings()
 
     if not settings.has_mongodb_uri():
@@ -63,23 +67,28 @@ def main() -> int:
         return 1
 
     dataset_path = settings.resolve_dataset_path(args.dataset)
-    loader = DatasetLoaderFactory.create(
+    documents = load_documents(
         dataset_path,
-        field_mapping=settings.dataset_field_mapping(),
+        id_field=settings.dataset_id_field,
+        title_field=settings.dataset_title_field,
+        content_field=settings.dataset_content_field,
     )
-    records = loader.load(dataset_path)
 
-    model_factory = OpenRouterModelFactory(settings, allow_placeholder_key=False)
-    embeddings = model_factory.create_embeddings()
+    embeddings = create_embeddings(settings)
 
     client: MongoClient[dict[str, Any]] = MongoClient(settings.mongodb_uri.get_secret_value())
     try:
-        repo = VectorStoreRepository.from_settings(settings, client=client, embeddings=embeddings)
+        vector_store = create_atlas_vector_store(settings, client, embeddings)
         index_result = None
         if args.ensure_index:
-            index_result = repo.ensure_vector_index(wait_until_ready=args.wait_index)
+            index_result = await ensure_vector_index(
+                vector_store,
+                dimensions=settings.embedding_dimensions,
+                similarity=settings.mongodb_vector_similarity,
+                wait_until_ready=args.wait_index,
+            )
 
-        ingested_count = repo.ingest_records(records, clear_existing=args.clear)
+        ingested_count = await ingest_documents(vector_store, documents, clear_existing=args.clear)
         print(
             json.dumps(
                 {
@@ -96,6 +105,10 @@ def main() -> int:
         return 0
     finally:
         client.close()
+
+
+def main() -> int:
+    return asyncio.run(_run(parse_args()))
 
 
 if __name__ == "__main__":

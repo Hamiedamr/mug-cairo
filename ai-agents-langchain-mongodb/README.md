@@ -6,16 +6,17 @@ This project demonstrates the full agent architecture from perception and reason
 
 ## Architecture Overview
 
-- **OpenRouter Model Factory** (`src/mug_cairo_agent/providers/openrouter.py`): Creates both `ChatOpenAI` (default `openai/gpt-4.1-mini`) and `OpenAIEmbeddings` (default `openai/text-embedding-3-small`, 1536 dimensions) routed through `https://openrouter.ai/api/v1` using a single `OPENROUTER_API_KEY`.
-- **Pluggable Dataset Layer** (`src/mug_cairo_agent/data/loaders.py`): Strategy + Factory pattern (`DatasetLoader`, `JsonDatasetLoader`, `CsvDatasetLoader`, `DatasetLoaderFactory`) controlled via `.env` (`DATASET_PATH`, `DATASET_ID_FIELD`, `DATASET_TITLE_FIELD`, `DATASET_CONTENT_FIELD`) with a bundled `data/sample_movies.json` dataset.
-- **MongoDB Atlas Repositories** (`src/mug_cairo_agent/repositories/`):
-  - `VectorStoreRepository`: Wraps `MongoDBAtlasVectorSearch` and programmatic Atlas Vector Search index provisioning via `SearchIndexModel`.
-  - `MongoMemoryManager`: Context manager owning both `MongoDBSaver` (`thread_id`) and `MongoDBStore` (`("preferences", user_id)`).
+- **OpenRouter Providers** (`src/mug_cairo_agent/providers/openrouter.py`): `create_chat_model()` returns LangChain's `ChatOpenRouter` (default `openai/gpt-4.1-mini`; set `OPENROUTER_REASONING_EFFORT` for thinking models) and `create_embeddings()` returns `OpenAIEmbeddings` (default `openai/text-embedding-3-small`, 1536 dimensions), both using a single `OPENROUTER_API_KEY`.
+- **Dataset Loading** (`src/mug_cairo_agent/data/loaders.py`): one `load_documents()` function turns JSON, JSONL, or CSV files into LangChain `Document`s, controlled via `.env` (`DATASET_PATH`, `DATASET_ID_FIELD`, `DATASET_TITLE_FIELD`, `DATASET_CONTENT_FIELD`), with a bundled `data/sample_movies.json` dataset.
+- **MongoDB Atlas** (`src/mug_cairo_agent/repositories/`):
+  - `vector_store.py`: `MongoDBAtlasVectorSearch` (and `InMemoryVectorStore` offline) with small helpers for index creation or drift updates, ingestion, and counting.
+  - `memory.py`: `create_mongo_memory()` returns `MongoDBSaver` (`thread_id`) and `MongoDBStore` (`("preferences", user_id)`) on one shared `MongoClient`.
 - **Agent Layer** (`src/mug_cairo_agent/agent/`):
-  - `tools.py`: `@tool` functions (`search_knowledge_base`, `save_preference`, `get_preferences`) using `ToolRuntime[AgentContext]`.
-  - `factory.py` & `graph.py`: Dual-mode `AgentFactory` supporting `create_for_studio()` (no custom checkpointer/store for `langgraph dev`) and `create_for_atlas()` (attaches `MongoDBSaver` + `MongoDBStore`).
-  - `service.py`: `AgentService` handling chat turns, live tool-call trace extraction, thread history, and preference management.
-- **Web Demo** (`src/mug_cairo_agent/api/` + `static/`): FastAPI API (`/api/health`, `/api/chat`, `/api/threads/{thread_id}`, `/api/users/{user_id}/preferences`, `/api/ingest`) and vanilla HTML/CSS/JS UI with `user_id`/`thread_id` controls, a **New Thread (Keep User)** button, quick demo prompts, live tool-call traces, and long-term memory inspection.
+  - `tools.py`: LangChain's `create_retriever_tool` for `search_knowledge_base`, plus `@tool` functions `save_preference` and `get_preferences` using `ToolRuntime[AgentContext]`.
+  - `middleware.py`: `@dynamic_prompt` injects saved preferences into every model call, `@wrap_tool_call` logs tool latency, plus `ModelCallLimitMiddleware`, `ToolCallLimitMiddleware`, and `ToolRetryMiddleware`.
+  - `graph.py`: `build_agent()` (`create_agent`) and `build_studio_graph()` for `langgraph dev`.
+  - `streaming.py`: `agent.astream(..., stream_mode=["messages", "updates"])` yields `thinking` and `token` events (from `content_blocks` in `messages` mode) and `tool_call` / `tool_result` events (from `updates` mode).
+- **Web Demo** (`src/mug_cairo_agent/api/` + `static/`): FastAPI API (`/api/health`, `/api/chat`, `/api/chat/stream` (SSE), `/api/threads/{thread_id}`, `/api/users/{user_id}/preferences`, `/api/ingest`) and a vanilla HTML/CSS/JS UI with separate panels for the conversation, model thinking, live tool-call traces, and long-term memory.
 
 ## Prerequisites (Windows PowerShell)
 
@@ -107,10 +108,12 @@ The demo has no per-user authentication: any client that can reach the server ca
 
 ## Verification
 
-Run linting, unit/integration tests, and CLI checks from `ai-agents-langchain-mongodb/`:
+Run linting, type checking, unit/integration tests, and CLI checks from `ai-agents-langchain-mongodb/`:
 
 ```powershell
 uv run ruff check .
+uv run ruff format --check .
+uvx pyright
 uv run pytest -v
 uv run langgraph --version
 ```
