@@ -1,149 +1,455 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#001620" />
+  <meta name="theme-color" id="theme-color-meta" content="#090e12" />
   <title>MUG Cairo | AI Agents with LangChain and MongoDB</title>
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet"
+  />
+  <script>
+    (() => {
+      try {
+        const stored = localStorage.getItem("mug_cairo_theme");
+        const theme = stored === "light" ? "light" : "dark";
+        document.documentElement.dataset.theme = theme;
+        const meta = document.getElementById("theme-color-meta");
+        if (meta) {
+          meta.setAttribute("content", theme === "light" ? "#ffffff" : "#090e12");
+        }
+      } catch {
+        document.documentElement.dataset.theme = "dark";
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/styles.css?v=2" />
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <div class="brand-badge">MUG CAIRO</div>
-      <div>
-        <h1>AI Agents with LangChain and MongoDB Atlas</h1>
-        <p class="subtitle">
-          Perception, Reasoning, Tool Calling, Atlas Vector Search, MongoDBSaver, and MongoDBStore
-        </p>
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2.5C8.5 7 6.5 10.5 6.5 14a5.5 5.5 0 0 0 11 0c0-3.5-2-7-5.5-11.5z" />
+          <path d="M12 10v11.5" />
+        </svg>
+      </div>
+      <div class="brand-text">
+        <h1>MUG Cairo</h1>
+        <span class="brand-tag">AI Agents Demo</span>
       </div>
     </div>
-    <div id="health-pill" class="health-pill health-loading">Checking backend...</div>
+
+    <div class="topbar-controls">
+      <div class="popover-anchor">
+        <button
+          id="session-trigger-btn"
+          type="button"
+          class="session-trigger"
+          aria-haspopup="dialog"
+          aria-expanded="false"
+          aria-controls="session-popover"
+          title="Configure User ID and Thread ID"
+        >
+          <span class="session-part">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+              <circle cx="12" cy="7" r="4" />
+            </svg>
+            <span id="session-user-label" class="session-value">cairo_demo_user</span>
+          </span>
+          <span class="session-sep" aria-hidden="true">/</span>
+          <span class="session-part">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="6" y1="3" x2="6" y2="15" />
+              <circle cx="18" cy="6" r="3" />
+              <circle cx="6" cy="18" r="3" />
+              <path d="M18 9a9 9 0 0 1-9 9" />
+            </svg>
+            <span id="session-thread-label" class="session-value">thread-demo-1</span>
+          </span>
+          <svg class="chevron-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="6 9 12 15 18 9" />
+          </svg>
+        </button>
+
+        <div id="session-popover" class="popover session-popover" role="dialog" aria-label="Session and memory controls" hidden>
+          <div class="popover-header">
+            <span class="popover-title">Session &amp; Checkpoints</span>
+            <span class="popover-subtitle">MongoDBStore + MongoDBSaver</span>
+          </div>
+
+          <div class="popover-field">
+            <label for="user-id-input">User ID <span class="field-hint">MongoDBStore namespace</span></label>
+            <input id="user-id-input" type="text" value="cairo_demo_user" autocomplete="off" spellcheck="false" />
+            <div id="recent-users-list" class="chip-row" aria-label="Recent users"></div>
+          </div>
+
+          <div class="popover-field">
+            <label for="thread-id-input">Thread ID <span class="field-hint">MongoDBSaver session</span></label>
+            <div class="input-action-row">
+              <input id="thread-id-input" type="text" value="thread-demo-1" autocomplete="off" spellcheck="false" />
+              <button id="load-thread-btn" type="button" class="btn btn-secondary btn-sm">Load</button>
+            </div>
+          </div>
+
+          <div class="popover-section">
+            <div class="popover-section-label">Recent Threads</div>
+            <div id="recent-threads-list" class="recent-threads-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <button
+        id="new-thread-btn"
+        type="button"
+        class="btn btn-primary btn-sm"
+        title="New Thread (Keep User)"
+      >
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="12" y1="5" x2="12" y2="19" />
+          <line x1="5" y1="12" x2="19" y2="12" />
+        </svg>
+        <span>New Thread<span class="sr-only"> (Keep User)</span></span>
+      </button>
+
+      <div class="popover-anchor">
+        <button
+          id="health-pill"
+          type="button"
+          class="health-pill health-loading"
+          aria-haspopup="dialog"
+          aria-expanded="false"
+          aria-controls="health-popover"
+          title="Inspect backend diagnostics"
+        >
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="health-label">Checking...</span>
+        </button>
+
+        <div id="health-popover" class="popover health-popover" role="dialog" aria-label="Backend health diagnostics" hidden>
+          <div class="popover-header">
+            <span class="popover-title">System Diagnostics</span>
+            <span id="diag-mode" class="diag-badge">--</span>
+          </div>
+          <dl class="diag-grid">
+            <div class="diag-row">
+              <dt>Chat Model</dt>
+              <dd id="diag-chat-model">--</dd>
+            </div>
+            <div class="diag-row">
+              <dt>Embeddings</dt>
+              <dd id="diag-embed-model">--</dd>
+            </div>
+            <div class="diag-row">
+              <dt>Collection</dt>
+              <dd id="diag-collection">--</dd>
+            </div>
+            <div class="diag-row">
+              <dt>Documents</dt>
+              <dd id="diag-docs">--</dd>
+            </div>
+            <div class="diag-row">
+              <dt>Vector Index</dt>
+              <dd id="diag-index">--</dd>
+            </div>
+          </dl>
+          <div id="status-details" class="diag-summary">Waiting for /api/health...</div>
+        </div>
+      </div>
+
+      <button
+        id="theme-toggle-btn"
+        type="button"
+        class="icon-btn"
+        aria-label="Switch to light mode"
+        title="Toggle light/dark theme"
+      >
+        <svg class="icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2" />
+          <path d="M12 20v2" />
+          <path d="m4.93 4.93 1.41 1.41" />
+          <path d="m17.66 17.66 1.41 1.41" />
+          <path d="M2 12h2" />
+          <path d="M20 12h2" />
+          <path d="m6.34 17.66-1.41 1.41" />
+          <path d="m19.07 4.93-1.41 1.41" />
+        </svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+        </svg>
+      </button>
+    </div>
   </header>
 
-  <section class="controls-bar" aria-label="Session and memory controls">
-    <div class="control-group">
-      <label for="user-id-input">User ID (MongoDBStore namespace)</label>
-      <input id="user-id-input" type="text" value="cairo_demo_user" autocomplete="off" />
-    </div>
-    <div class="control-group">
-      <label for="thread-id-input">Thread ID (MongoDBSaver session)</label>
-      <input id="thread-id-input" type="text" value="thread-demo-1" autocomplete="off" />
-    </div>
-    <div class="control-actions">
-      <button id="load-thread-btn" type="button" class="btn btn-secondary">Load Thread</button>
-      <button id="new-thread-btn" type="button" class="btn btn-primary">
-        New Thread (Keep User)
-      </button>
-    </div>
-  </section>
+  <nav class="mobile-tabs" aria-label="Workspace view">
+    <button type="button" class="mobile-tab-btn is-active" data-view="chat">Chat</button>
+    <button type="button" class="mobile-tab-btn" data-view="inspector">
+      <span>Inspector</span>
+      <span id="mobile-activity-dot" class="mobile-dot" hidden></span>
+    </button>
+  </nav>
 
-  <section class="quick-prompts" aria-label="Quick demo prompts">
-    <span class="quick-label">Quick prompts:</span>
-    <button
-      type="button"
-      class="prompt-chip"
-      data-prompt="Remember that I prefer sci-fi thrillers with philosophical themes and concise recommendations."
-    >
-      1. Save Preference
-    </button>
-    <button
-      type="button"
-      class="prompt-chip"
-      data-prompt="Search the knowledge base for movies about space exploration or artificial intelligence."
-    >
-      2. Search Knowledge Base
-    </button>
-    <button
-      type="button"
-      class="prompt-chip"
-      data-prompt="Based on my saved preferences, recommend two titles from the knowledge base and explain why."
-    >
-      3. Personalized Recommendation
-    </button>
-    <button
-      type="button"
-      class="prompt-chip"
-      data-prompt="What do you remember about my saved preferences?"
-    >
-      4. Verify Cross-Thread Memory
-    </button>
-  </section>
-
-  <main class="workspace">
+  <main id="workspace" class="workspace" data-mobile-view="chat">
     <section class="panel chat-panel" aria-label="Agent conversation">
-      <div class="panel-header">
-        <h2>Agent Conversation</h2>
-        <span id="session-indicator" class="meta-tag meta-truncate">user: cairo_demo_user | thread: thread-demo-1</span>
-      </div>
       <div id="chat-messages" class="chat-messages" role="log" aria-live="polite">
-        <div class="empty-state">
-          Start a conversation or click one of the quick demo prompts above. Use
-          <strong>New Thread (Keep User)</strong> to prove long-term memory persists across
-          fresh short-term checkpoints.
+        <div id="welcome-state" class="welcome-state">
+          <div class="welcome-hero">
+            <div class="welcome-emblem" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2.5C8.5 7 6.5 10.5 6.5 14a5.5 5.5 0 0 0 11 0c0-3.5-2-7-5.5-11.5z" />
+                <path d="M12 10v11.5" />
+              </svg>
+            </div>
+            <h2>AI Agents with LangChain &amp; MongoDB Atlas</h2>
+            <p class="welcome-subtitle">
+              Atlas Vector Search, <code>MongoDBSaver</code> short-term checkpoints, and
+              <code>MongoDBStore</code> cross-thread memory.
+            </p>
+            <p id="welcome-context-note" class="welcome-context-note" hidden></p>
+          </div>
+
+          <div class="demo-cards" aria-label="Guided demo scenarios">
+            <button
+              type="button"
+              class="prompt-chip demo-card"
+              data-step="1"
+              data-prompt="Remember that I prefer sci-fi thrillers with philosophical themes and concise recommendations."
+            >
+              <div class="demo-card-top">
+                <span class="step-num">01</span>
+                <span class="step-check" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                </span>
+              </div>
+              <div class="demo-card-title">Save Preference</div>
+              <div class="demo-card-desc">Store user preferences in MongoDBStore</div>
+            </button>
+
+            <button
+              type="button"
+              class="prompt-chip demo-card"
+              data-step="2"
+              data-prompt="Search the knowledge base for movies about space exploration or artificial intelligence."
+            >
+              <div class="demo-card-top">
+                <span class="step-num">02</span>
+                <span class="step-check" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                </span>
+              </div>
+              <div class="demo-card-title">Search Knowledge Base</div>
+              <div class="demo-card-desc">Query MongoDB Atlas Vector Search</div>
+            </button>
+
+            <button
+              type="button"
+              class="prompt-chip demo-card"
+              data-step="3"
+              data-prompt="Based on my saved preferences, recommend two titles from the knowledge base and explain why."
+            >
+              <div class="demo-card-top">
+                <span class="step-num">03</span>
+                <span class="step-check" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                </span>
+              </div>
+              <div class="demo-card-title">Personalized Recommendation</div>
+              <div class="demo-card-desc">Combine saved memory with semantic search</div>
+            </button>
+
+            <button
+              type="button"
+              class="prompt-chip demo-card"
+              data-step="4"
+              data-prompt="What do you remember about my saved preferences?"
+            >
+              <div class="demo-card-top">
+                <span class="step-num">04</span>
+                <span class="step-check" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                </span>
+              </div>
+              <div class="demo-card-title">Verify Cross-Thread Memory</div>
+              <div class="demo-card-desc">Prove preferences persist across new threads</div>
+            </button>
+          </div>
         </div>
       </div>
+
       <button id="jump-latest-btn" type="button" class="jump-latest" hidden>
-        &darr; Jump to latest
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="12" y1="5" x2="12" y2="19" />
+          <polyline points="19 12 12 19 5 12" />
+        </svg>
+        <span>Jump to latest</span>
       </button>
-      <form id="chat-form" class="chat-form">
-        <textarea
-          id="message-input"
-          rows="1"
-          placeholder="Ask the agent to search the knowledge base or remember a preference..."
-          autocomplete="off"
-          aria-label="Message"
-        ></textarea>
-        <button id="send-btn" type="submit" class="btn btn-primary">Send</button>
-      </form>
-      <p class="composer-hint">Enter to send &middot; Shift+Enter for a new line</p>
+
+      <div class="composer-dock">
+        <div id="quick-strip" class="quick-strip" aria-label="Quick demo prompts" hidden>
+          <button
+            type="button"
+            class="prompt-chip quick-pill"
+            data-step="1"
+            data-prompt="Remember that I prefer sci-fi thrillers with philosophical themes and concise recommendations."
+          >
+            <span class="pill-step">1</span>
+            <span>Save Pref</span>
+            <svg class="pill-check" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="prompt-chip quick-pill"
+            data-step="2"
+            data-prompt="Search the knowledge base for movies about space exploration or artificial intelligence."
+          >
+            <span class="pill-step">2</span>
+            <span>Search KB</span>
+            <svg class="pill-check" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="prompt-chip quick-pill"
+            data-step="3"
+            data-prompt="Based on my saved preferences, recommend two titles from the knowledge base and explain why."
+          >
+            <span class="pill-step">3</span>
+            <span>Recommend</span>
+            <svg class="pill-check" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="prompt-chip quick-pill"
+            data-step="4"
+            data-prompt="What do you remember about my saved preferences?"
+          >
+            <span class="pill-step">4</span>
+            <span>Cross-Thread</span>
+            <svg class="pill-check" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+          </button>
+        </div>
+
+        <form id="chat-form" class="chat-form">
+          <textarea
+            id="message-input"
+            rows="1"
+            placeholder="Ask the agent to search the knowledge base or remember a preference..."
+            autocomplete="off"
+            aria-label="Message"
+          ></textarea>
+          <div class="composer-actions">
+            <span class="composer-shortcut" aria-hidden="true">Enter</span>
+            <button id="send-btn" type="submit" class="send-btn" aria-label="Send message" title="Send (Enter)">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="12" y1="19" x2="12" y2="5" />
+                <polyline points="5 12 12 5 19 12" />
+              </svg>
+            </button>
+            <button id="stop-btn" type="button" class="stop-btn" aria-label="Stop generating" title="Stop generating" hidden>
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
+                <rect x="6" y="6" width="12" height="12" rx="2" />
+              </svg>
+            </button>
+          </div>
+        </form>
+      </div>
     </section>
 
-    <aside class="inspector-column">
-      <section class="panel inspector-panel" aria-label="Model thinking">
+    <aside class="inspector-column" aria-label="Agent inspector">
+      <section class="panel activity-panel" aria-label="Agent activity">
         <div class="panel-header">
-          <h2>Model Thinking</h2>
-          <span id="thinking-status" class="meta-tag">idle</span>
-        </div>
-        <div id="thinking-output" class="inspector-body thinking-body">
-          <div class="empty-state">
-            Reasoning tokens from thinking models stream here, separately from the reply.
+          <div class="panel-title-group">
+            <h2>Agent Activity</h2>
+            <span id="activity-status" class="status-badge">Idle</span>
           </div>
-        </div>
-      </section>
-
-      <section class="panel inspector-panel" aria-label="Live tool call traces">
-        <div class="panel-header">
-          <h2>Live Tool-Call Traces</h2>
           <span id="trace-count" class="meta-tag">0 calls</span>
         </div>
-        <div id="tool-traces" class="inspector-body">
-          <div class="empty-state">Tool invocations for the active turn appear here.</div>
+
+        <div class="inspector-body activity-body">
+          <details id="thinking-card" class="activity-card reasoning-card">
+            <summary class="activity-card-summary">
+              <span class="activity-icon reasoning-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 1.98-3A2.5 2.5 0 0 1 9.5 2Z" />
+                  <path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-1.98-3A2.5 2.5 0 0 0 14.5 2Z" />
+                </svg>
+              </span>
+              <span class="activity-summary-text">
+                <span class="activity-title">Model Reasoning</span>
+                <span id="thinking-preview" class="activity-preview">Optional chain-of-thought</span>
+              </span>
+              <span id="thinking-status" class="status-badge">idle</span>
+              <svg class="card-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </summary>
+            <div id="thinking-output" class="activity-card-body thinking-output">
+              <p class="muted-hint">Reasoning tokens stream here when using a thinking model.</p>
+            </div>
+          </details>
+
+          <div id="tool-traces" class="tool-traces">
+            <p class="muted-hint">Tool calls for the active turn appear here.</p>
+          </div>
         </div>
       </section>
 
-      <section class="panel inspector-panel" aria-label="Long-term memory store">
+      <section class="panel memory-panel" aria-label="Long-term memory store">
         <div class="panel-header">
-          <h2>Long-Term Memory (MongoDBStore)</h2>
+          <div class="panel-title-group">
+            <h2>Long-Term Memory (MongoDBStore)</h2>
+            <span id="prefs-count" class="count-pill">0</span>
+          </div>
           <div class="inline-actions">
-            <button id="refresh-prefs-btn" type="button" class="btn btn-ghost">Refresh</button>
-            <button id="clear-prefs-btn" type="button" class="btn btn-danger">Clear All</button>
+            <button id="refresh-prefs-btn" type="button" class="icon-btn icon-btn-sm" aria-label="Refresh preferences" title="Refresh preferences">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="23 4 23 10 17 10" />
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+              </svg>
+            </button>
+            <button id="clear-prefs-btn" type="button" class="btn btn-danger btn-xs">Clear</button>
+            <button id="cancel-clear-btn" type="button" class="btn btn-ghost btn-xs" hidden>Cancel</button>
           </div>
         </div>
-        <div id="prefs-namespace" class="namespace-banner">
-          Namespace: ("preferences", "cairo_demo_user")
+
+        <div class="namespace-strip">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <ellipse cx="12" cy="5" rx="9" ry="3" />
+            <path d="M3 5v14a9 3 0 0 0 18 0V5" />
+            <path d="M3 12a9 3 0 0 0 18 0" />
+          </svg>
+          <code id="prefs-namespace">("preferences", "cairo_demo_user")</code>
         </div>
-        <div id="preferences-list" class="inspector-body">
-          <div class="empty-state">No long-term preferences stored for this user yet.</div>
+
+        <div id="preferences-list" class="inspector-body memory-body">
+          <p class="muted-hint">No long-term preferences saved for this user yet.</p>
         </div>
       </section>
     </aside>
   </main>
 
-  <footer class="statusbar">
-    <span id="status-details" class="status-details">Waiting for /api/health...</span>
-  </footer>
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=2"></script>
 </body>
 </html>

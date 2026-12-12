@@ -11,20 +11,21 @@
 
 ## Responsibility
 
-Zero-dependency HTML, CSS, and JavaScript UI with separate panels for conversation, model thinking, live tool traces, and long-term memory.
+Zero-dependency HTML, CSS, and JavaScript UI with a slim top header, dual Dark/Light themes, Session & Health popovers, a spacious chat canvas with guided demo steps, and a 2-zone inspector for Agent Activity (reasoning + collapsible tool traces) and pinned Long-Term Memory (`MongoDBStore`).
 
 ## File: [static/index.html](../../static/index.html)
 
-**Purpose**: Page structure.
+**Purpose**: Page structure and inline SVG iconography.
 
 | Region | Key ids | Role |
 | --- | --- | --- |
-| Top bar | `health-pill` | Backend status |
-| Controls | `user-id-input`, `thread-id-input`, `load-thread-btn`, `new-thread-btn` | Session controls (New Thread keeps the user) |
-| Quick prompts | four `.prompt-chip` buttons | 1 Save Preference, 2 Search Knowledge Base, 3 Personalized Recommendation, 4 Verify Cross-Thread Memory |
-| Chat panel | `chat-messages`, `jump-latest-btn`, `chat-form`, `message-input`, `send-btn` | Conversation and composer |
-| Inspectors | `thinking-output`, `thinking-status`, `tool-traces`, `trace-count`, `preferences-list`, `prefs-namespace`, `refresh-prefs-btn`, `clear-prefs-btn` | Thinking, tool traces, long-term memory |
-| Footer | `status-details` | Models, database, document count |
+| Top bar | `session-trigger-btn`, `session-popover`, `new-thread-btn`, `health-pill`, `health-popover`, `theme-toggle-btn` | Session controls, recent thread switcher, New Thread (Keep User), diagnostics popover, and theme toggle |
+| Session popover | `user-id-input`, `recent-users-list`, `thread-id-input`, `load-thread-btn`, `recent-threads-list` | Edit User/Thread IDs, load thread checkpoints, or 1-click switch recent threads |
+| Mobile switcher | `workspace`, `mobile-activity-dot` | Segmented `Chat` / `Inspector` tabs below `960px` |
+| Chat panel | `chat-messages`, `welcome-state`, `jump-latest-btn`, `quick-strip`, `chat-form`, `message-input`, `send-btn`, `stop-btn` | Welcome hero with 4 guided demo cards, streaming conversation, inline activity pills, compact quick-step strip, and composer |
+| Agent Activity | `activity-status`, `trace-count`, `thinking-card`, `thinking-output`, `thinking-status`, `tool-traces` | Collapsible Model Reasoning card and collapsible Tool Call cards |
+| Long-Term Memory | `preferences-list`, `prefs-namespace`, `prefs-count`, `refresh-prefs-btn`, `clear-prefs-btn`, `cancel-clear-btn` | Pinned `MongoDBStore` view with per-key delete and 2-step inline Clear confirmation |
+| Toasts | `toast-container` | Non-blocking status notifications |
 
 ## File: [static/app.js](../../static/app.js)
 
@@ -32,22 +33,20 @@ Zero-dependency HTML, CSS, and JavaScript UI with separate panels for conversati
 
 | Area | Behavior |
 | --- | --- |
-| Markdown | `escapeHtml` runs before formatting; supports code spans and fences, bold, italic, `http(s)` links, headings, lists, quotes |
-| Chat view | auto-scroll with a stick-to-bottom threshold and a jump-to-latest button; streaming bubble re-rendered at most once per animation frame |
-| SSE | `readSseEvents` parses `data: {json}` frames and skips malformed ones |
-| `sendMessage` | POSTs to `/api/chat/stream`; handles `thinking`, `token`, `tool_call`, `tool_result`, `error`, `done`; locks sending while busy (`setBusy`) |
-| Thinking panel | rAF-batched reasoning text with an idle, thinking, done status |
-| Tool traces | cards upserted by `tool_call_id`, running then success or error, with a call count |
-| Preferences | `GET` and `DELETE` on `/api/users/{id}/preferences`, per-key delete and confirmed clear-all |
-| Threads | `Load Thread` calls `/api/threads/{id}`; `New Thread` generates `thread-demo-<n>-<rand>` and keeps the user |
-| Health | `/api/health` fills the pill and footer |
+| Theme & Popovers | Persistent Dark/Light toggle (`localStorage`), single-open popover management with outside-click and `Escape` dismissal |
+| Session History | Stores recent users and threads in `localStorage` so the presenter can jump back to earlier threads in one click |
+| Markdown | `escapeHtml` runs before formatting; supports code fences with language header + Copy, inline code, bold, italic, `http(s)` links, headings, lists, quotes, horizontal rules, and GFM tables |
+| Chat view | Auto-scroll with stick-to-bottom threshold, jump-to-latest button, rAF-batched streaming markdown, inline clickable activity pills, and reply copy button |
+| SSE & Stop | `readSseEvents` parses `data: {json}` frames; `sendMessage` POSTs to `/api/chat/stream` with an `AbortController` wired to `stop-btn` |
+| Agent Activity | Auto-expands `thinking-card` when reasoning tokens stream; upserts collapsible tool cards with friendly labels, 1-line arg summaries, and copyable JSON Args/Output |
+| Preferences | `GET` and `DELETE` on `/api/users/{id}/preferences`, highlights newly added/changed keys after a turn, and uses a 2-step inline Clear confirmation |
+| Health | `/api/health` populates `health-pill` and the structured diagnostics popover |
 
 ## File: [static/styles.css](../../static/styles.css)
 
-**Purpose**: MongoDB-themed dark design system.
+**Purpose**: Dual-theme MongoDB design system (`dark` obsidian-slate default + `[data-theme="light"]` high-contrast projector mode).
 
-- CSS variables in `:root` (`--bg-page`, `--accent: #00ed64`, and others).
-- On desktop the body fills the viewport and only inner panels scroll.
-- Sections: top bar, controls and prompts, workspace panels, chat messages and markdown, composer, inspectors, buttons, status bar, animations.
+- CSS variables in `:root` and `[data-theme="light"]` (`--accent`, surface tokens, hairline borders, shadows).
+- Locked `100dvh` 2-column grid on desktop (`1.55fr` Chat / `1fr` Inspector) with independent inner panel scrolling.
 - `prefers-reduced-motion` disables animation.
-- Breakpoints: short desktop (`min-width: 961px` and `max-height: 760px`), `max-width: 960px` (stacked panels), `640px` (phones), `380px`.
+- Breakpoints: `max-width: 1120px` (compact header), `min-width: 961px` and `max-height: 760px` (short projector height), `max-width: 960px` (`Chat` / `Inspector` tab switcher), and `max-width: 640px` (mobile layout with `16px` inputs).
