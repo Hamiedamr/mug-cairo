@@ -26,7 +26,7 @@ Provide dual-layer MongoDB memory, the agent prompt and tools, and the middlewar
 
 - **Modules**: [MOD-05](../../modules/MOD-05-agent-core.md)
 - **Files**: [tools.py](../../../src/mug_cairo_agent/agent/tools.py)
-- **Implementation**: `search_knowledge_base` via `create_retriever_tool` with `k` clamped to 1..10; `save_preference` and `get_preferences` using `ToolRuntime[AgentContext]`; `resolve_user_id`.
+- **Implementation**: `search_knowledge_base` via `create_retriever_tool` with `k` clamped to 1..10; `save_preference` and `get_preferences` using `ToolRuntime`; `resolve_user_id`.
 - **Acceptance**: `runtime` is hidden from the model schema; blank keys and values are rejected.
 - **Tests**: `test_tool_schemas_hide_tool_runtime_from_llm`, `test_search_tool_clamps_top_k_to_limit`, `test_save_preference_schema_strips_and_rejects_whitespace`.
 
@@ -34,6 +34,6 @@ Provide dual-layer MongoDB memory, the agent prompt and tools, and the middlewar
 
 - **Modules**: [MOD-05](../../modules/MOD-05-agent-core.md)
 - **Files**: [middleware.py](../../../src/mug_cairo_agent/agent/middleware.py)
-- **Implementation**: `inject_user_preferences`, `log_tool_execution`, `ModelCallLimitMiddleware(8, end)`, `ToolCallLimitMiddleware(10, continue)`, `ToolRetryMiddleware(2 retries, 0.5 s, continue)`.
+- **Implementation**: `inject_user_preferences`, `ModelCallLimitMiddleware(8, end)`, `ToolCallLimitMiddleware(10, continue)`, `ToolRetryMiddleware(2 retries, 0.5 s, continue)`.
 - **Acceptance**: order is fixed as listed.
 - **Tests**: `test_default_middleware_stack`, `test_dynamic_prompt_injects_saved_preferences_on_new_thread`.

@@ -16,7 +16,6 @@ from langchain_core.messages import (
 from langgraph.store.base import BaseStore
 
 from mug_cairo_agent.models import (
-    AgentContext,
     ChatMessageRecord,
     ChatResponse,
     ThreadHistoryResponse,
@@ -66,7 +65,6 @@ async def stream_agent_turn(
     async for mode, chunk in agent.astream(
         {"messages": [{"role": "user", "content": message}]},
         config={"configurable": {"thread_id": thread_id, "user_id": user_id}},
-        context=AgentContext(user_id=user_id, thread_id=thread_id),
         stream_mode=["messages", "updates"],
     ):
         if mode == "messages":

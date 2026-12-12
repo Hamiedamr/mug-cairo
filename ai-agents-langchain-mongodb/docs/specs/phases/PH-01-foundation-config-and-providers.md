@@ -18,7 +18,7 @@ Establish typed configuration, shared data contracts, and the OpenRouter model f
 
 - **Modules**: [MOD-01](../../modules/MOD-01-config-and-models.md)
 - **Files**: [models.py](../../../src/mug_cairo_agent/models.py)
-- **Implementation**: `AgentContext`, `ToolCallTrace`, `PreferenceRecord`, `ChatMessageRecord`, chat, thread, preference, ingest, and health request and response models; `MAX_RETRIEVAL_TOP_K = 10`.
+- **Implementation**: `ToolCallTrace`, `PreferenceRecord`, `ChatMessageRecord`, chat, thread, preference, ingest, and health request and response models; `MAX_RETRIEVAL_TOP_K = 10`.
 - **Acceptance**: required fields reject empty ids and messages; models serialize with `model_dump(mode="json")`.
 - **Tests**: exercised through [test_api.py](../../../tests/test_api.py) and [test_agent_memory.py](../../../tests/test_agent_memory.py).
 

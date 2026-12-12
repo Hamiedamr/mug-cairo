@@ -10,7 +10,7 @@ Assemble the agent, expose it to LangGraph Studio, and stream turns as events.
 
 - **Modules**: [MOD-05](../../modules/MOD-05-agent-core.md)
 - **Files**: [graph.py](../../../src/mug_cairo_agent/agent/graph.py)
-- **Implementation**: `build_agent` wraps `create_agent` with tools, `SYSTEM_PROMPT`, default middleware, `AgentContext`, optional checkpointer and store.
+- **Implementation**: `build_agent` wraps `create_agent` with tools, `SYSTEM_PROMPT`, default middleware, optional checkpointer and store.
 - **Acceptance**: the same factory serves the API (with memory) and Studio (without).
 - **Tests**: used by the `in_memory_runtime` fixture in [conftest.py](../../../tests/conftest.py).
 

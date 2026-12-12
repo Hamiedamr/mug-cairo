@@ -1,4 +1,4 @@
-"""Pydantic v2 agent context, API contracts, and trace records."""
+"""Pydantic v2 API contracts, preference records, and trace models."""
 
 from __future__ import annotations
 
@@ -8,13 +8,6 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 MAX_RETRIEVAL_TOP_K = 10
-
-
-class AgentContext(BaseModel):
-    """Immutable runtime context injected into LangChain tools and middleware."""
-
-    user_id: str = Field(default="cairo_demo_user", min_length=1)
-    thread_id: str = Field(default="default-thread", min_length=1)
 
 
 class ToolCallTrace(BaseModel):

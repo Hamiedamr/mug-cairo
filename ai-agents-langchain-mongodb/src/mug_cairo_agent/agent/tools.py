@@ -8,9 +8,10 @@ from typing import Annotated, Any
 from langchain.tools import ToolRuntime, tool
 from langchain_core.tools import BaseTool, create_retriever_tool
 from langchain_core.vectorstores import VectorStore
+from langgraph.config import get_config
 from pydantic import Field, StringConstraints
 
-from mug_cairo_agent.models import MAX_RETRIEVAL_TOP_K, AgentContext
+from mug_cairo_agent.models import MAX_RETRIEVAL_TOP_K
 from mug_cairo_agent.repositories.memory import list_user_preferences, save_user_preference
 
 DEFAULT_USER_ID = "cairo_demo_user"
@@ -19,13 +20,14 @@ NonEmpty = StringConstraints(strip_whitespace=True, min_length=1)
 
 
 def resolve_user_id(runtime: Any, default_user_id: str = DEFAULT_USER_ID) -> str:
-    """Resolve user_id from runtime.context, falling back to configurable metadata."""
-    ctx = getattr(runtime, "context", None)
-    if isinstance(ctx, AgentContext):
-        return ctx.user_id
-    if isinstance(ctx, dict) and ctx.get("user_id"):
-        return str(ctx["user_id"])
-    configurable = (getattr(runtime, "config", None) or {}).get("configurable", {})
+    """Resolve user_id from runtime.config or active LangGraph config['configurable']."""
+    config = getattr(runtime, "config", None)
+    if config is None:
+        try:
+            config = get_config()
+        except RuntimeError:
+            config = {}
+    configurable = (config or {}).get("configurable") or {}
     return str(configurable.get("user_id") or default_user_id)
 
 
@@ -35,7 +37,7 @@ async def save_preference(
     value: Annotated[
         str, NonEmpty, Field(description="Preference value to remember across threads.")
     ],
-    runtime: ToolRuntime[AgentContext],
+    runtime: ToolRuntime,
     category: Annotated[
         str, Field(description="Optional category such as genre, style, or language.")
     ] = "general",
@@ -58,7 +60,7 @@ async def save_preference(
 
 
 @tool
-async def get_preferences(runtime: ToolRuntime[AgentContext]) -> str:
+async def get_preferences(runtime: ToolRuntime) -> str:
     """Retrieve all saved long-term preferences for the current user."""
     if runtime.store is None:
         return json.dumps({"preferences": [], "message": "Long-term memory store is not attached."})

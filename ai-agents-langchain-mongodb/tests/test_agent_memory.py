@@ -43,7 +43,6 @@ def test_default_middleware_stack() -> None:
     names = [type(m).__name__ for m in build_default_middleware()]
     assert names == [
         "inject_user_preferences",
-        "log_tool_execution",
         "ModelCallLimitMiddleware",
         "ToolCallLimitMiddleware",
         "ToolRetryMiddleware",

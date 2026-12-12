@@ -67,14 +67,13 @@ Note: `.env.example` leaves `OPENROUTER_REASONING_EFFORT` commented out, but the
 
 ## File: [src/mug_cairo_agent/models.py](../../src/mug_cairo_agent/models.py)
 
-**Purpose**: Pydantic v2 models for agent context, traces, and API contracts.
+**Purpose**: Pydantic v2 models for traces, preferences, and API contracts.
 
 ### Key Symbols
 
 | Symbol | Kind | Details | Responsibility |
 | --- | --- | --- | --- |
 | `MAX_RETRIEVAL_TOP_K` | constant | `10` | Upper bound for retrieval `k` |
-| `AgentContext` | model | `user_id`, `thread_id` (non-empty, defaults `cairo_demo_user`, `default-thread`) | Runtime context injected into tools and middleware |
 | `ToolCallTrace` | model | `tool_call_id`, `name`, `args`, `output`, `status` (`success` or `error`) | One tool invocation record |
 | `PreferenceRecord` | model | `key`, `value`, `category="general"`, `updated_at` | Long-term preference |
 | `ChatMessageRecord` | model | `role` (user, assistant, tool, system), `content`, `name`, `tool_calls` | Thread history entry |

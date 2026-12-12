@@ -12,8 +12,8 @@ This project demonstrates the full agent architecture from perception and reason
   - `vector_store.py`: `MongoDBAtlasVectorSearch` (and `InMemoryVectorStore` offline) with small helpers for index creation or drift updates, ingestion, and counting.
   - `memory.py`: `create_mongo_memory()` returns `MongoDBSaver` (`thread_id`) and `MongoDBStore` (`("preferences", user_id)`) on one shared `MongoClient`.
 - **Agent Layer** (`src/mug_cairo_agent/agent/`):
-  - `tools.py`: LangChain's `create_retriever_tool` for `search_knowledge_base`, plus `@tool` functions `save_preference` and `get_preferences` using `ToolRuntime[AgentContext]`.
-  - `middleware.py`: `@dynamic_prompt` injects saved preferences into every model call, `@wrap_tool_call` logs tool latency, plus `ModelCallLimitMiddleware`, `ToolCallLimitMiddleware`, and `ToolRetryMiddleware`.
+  - `tools.py`: LangChain's `create_retriever_tool` for `search_knowledge_base`, plus `@tool` functions `save_preference` and `get_preferences` using `ToolRuntime`.
+  - `middleware.py`: `@dynamic_prompt` injects saved preferences into every model call, plus `ModelCallLimitMiddleware`, `ToolCallLimitMiddleware`, and `ToolRetryMiddleware`.
   - `graph.py`: `build_agent()` (`create_agent`) and `build_studio_graph()` for `langgraph dev`.
   - `streaming.py`: `agent.astream(..., stream_mode=["messages", "updates"])` yields `thinking` and `token` events (from `content_blocks` in `messages` mode) and `tool_call` / `tool_result` events (from `updates` mode).
 - **Web Demo** (`src/mug_cairo_agent/api/` + `static/`): FastAPI API (`/api/health`, `/api/chat`, `/api/chat/stream` (SSE), `/api/threads/{thread_id}`, `/api/users/{user_id}/preferences`, `/api/ingest`) and a vanilla HTML/CSS/JS UI with separate panels for the conversation, model thinking, live tool-call traces, and long-term memory.

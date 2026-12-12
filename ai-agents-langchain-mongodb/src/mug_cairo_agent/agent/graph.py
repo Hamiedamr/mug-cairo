@@ -19,7 +19,6 @@ from mug_cairo_agent.agent.prompts import SYSTEM_PROMPT
 from mug_cairo_agent.agent.tools import build_tools
 from mug_cairo_agent.config import Settings, get_settings
 from mug_cairo_agent.data.loaders import load_documents
-from mug_cairo_agent.models import AgentContext
 from mug_cairo_agent.providers.openrouter import create_chat_model, create_embeddings
 from mug_cairo_agent.repositories.vector_store import (
     create_atlas_vector_store,
@@ -36,13 +35,12 @@ def build_agent(
     top_k: int = 4,
     middleware: Sequence[AgentMiddleware[Any, Any]] | None = None,
 ) -> Any:
-    """Build the create_agent graph with tools, middleware, and AgentContext."""
+    """Build the create_agent graph with tools, middleware, and optional memory."""
     return create_agent(
         model=model,
         tools=build_tools(vector_store, top_k=top_k),
         system_prompt=SYSTEM_PROMPT,
         middleware=list(middleware) if middleware is not None else build_default_middleware(),
-        context_schema=AgentContext,
         checkpointer=checkpointer,
         store=store,
     )

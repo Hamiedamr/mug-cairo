@@ -8,9 +8,9 @@ Demonstrate a LangChain agent that reasons, calls tools, retrieves from Atlas, a
 
 ## Requirements
 
-- `create_agent` with `context_schema=AgentContext`.
+- `create_agent` with `user_id` and `thread_id` passed via `config["configurable"]`.
 - Tools: `search_knowledge_base` (retriever), `save_preference`, `get_preferences` (`ToolRuntime`).
-- Middleware: dynamic prompt with saved preferences, tool logging, model and tool call limits, tool retry.
+- Middleware: dynamic prompt with saved preferences, model and tool call limits, tool retry.
 - Memory: `MongoDBSaver` by `thread_id` (short-term), `MongoDBStore` under `("preferences", user_id)` (long-term).
 - Studio graph (`langgraph.json`) that works without credentials.
 - Streaming events: `thinking`, `token`, `tool_call`, `tool_result`, `done`.

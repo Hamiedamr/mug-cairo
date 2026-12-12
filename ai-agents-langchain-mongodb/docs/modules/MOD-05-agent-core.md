@@ -33,7 +33,7 @@ The reasoning loop: prompt, tools, middleware, graph assembly, Studio entry poin
 | --- | --- | --- | --- |
 | `DEFAULT_USER_ID` | constant | `"cairo_demo_user"` | Fallback user |
 | `NonEmpty` | constraint | stripped string, min length 1 | Argument validation |
-| `resolve_user_id(runtime, default)` | function | `AgentContext`, then dict context, then `config.configurable.user_id`, then default | User resolution |
+| `resolve_user_id(runtime, default)` | function | `config.configurable.user_id`, then default | User resolution |
 | `save_preference(key, value, runtime, category="general")` | `@tool` async | writes to `MongoDBStore`; returns JSON with `saved`, `user_id`, `namespace`, `preference`; error JSON if no store | Save long-term preference |
 | `get_preferences(runtime)` | `@tool` async | returns JSON with `user_id`, `namespace`, `count`, `preferences` | Read long-term preferences |
 | `build_tools(vector_store, *, top_k=4)` | function | clamps `k` to `[1, 10]`; `create_retriever_tool` named `search_knowledge_base`; returns `[search, save_preference, get_preferences]` | Tool assembly |
@@ -47,8 +47,7 @@ The reasoning loop: prompt, tools, middleware, graph assembly, Studio entry poin
 | Symbol | Kind | Details | Responsibility |
 | --- | --- | --- | --- |
 | `inject_user_preferences` | `@dynamic_prompt` | appends saved preferences to `SYSTEM_PROMPT` on every model call; plain prompt if no store or no preferences | Long-term memory in prompt |
-| `log_tool_execution` | `@wrap_tool_call` | logs name, latency, status; logs and re-raises exceptions | Observability |
-| `build_default_middleware()` | function | order: `inject_user_preferences`, `log_tool_execution`, `ModelCallLimitMiddleware(run_limit=8, exit_behavior="end")`, `ToolCallLimitMiddleware(run_limit=10, exit_behavior="continue")`, `ToolRetryMiddleware(max_retries=2, initial_delay=0.5, on_failure="continue")` | Default stack |
+| `build_default_middleware()` | function | order: `inject_user_preferences`, `ModelCallLimitMiddleware(run_limit=8, exit_behavior="end")`, `ToolCallLimitMiddleware(run_limit=10, exit_behavior="continue")`, `ToolRetryMiddleware(max_retries=2, initial_delay=0.5, on_failure="continue")` | Default stack |
 
 ## File: [src/mug_cairo_agent/agent/graph.py](../../src/mug_cairo_agent/agent/graph.py)
 
@@ -56,7 +55,7 @@ The reasoning loop: prompt, tools, middleware, graph assembly, Studio entry poin
 
 | Symbol | Kind | Details | Responsibility |
 | --- | --- | --- | --- |
-| `build_agent(model, vector_store, *, checkpointer, store, top_k=4, middleware)` | function | `create_agent` with tools, `SYSTEM_PROMPT`, middleware, `context_schema=AgentContext` | Agent factory |
+| `build_agent(model, vector_store, *, checkpointer, store, top_k=4, middleware)` | function | `create_agent` with tools, `SYSTEM_PROMPT`, middleware | Agent factory |
 | `build_studio_graph(settings=None)` | function | Atlas vector store when both `MONGODB_URI` and `OPENROUTER_API_KEY` are set (client closed `atexit`); otherwise an in-memory store from the dataset; placeholder key allowed; no checkpointer or store | Graph for `langgraph dev` |
 | `graph` | module variable | `build_studio_graph()` at import | Referenced by `langgraph.json` |
 

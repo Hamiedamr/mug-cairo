@@ -9,7 +9,7 @@ The demo needs one place for configuration, shared typed contracts, and model ac
 ## Requirements
 
 - Typed settings from environment and `.env` (project `.env` first, CWD `.env` overrides), with a project root that works from a checkout or an installed package.
-- Pydantic v2 models for agent context, traces, preferences, and all API payloads.
+- Pydantic v2 models for traces, preferences, and all API payloads.
 - Chat via `ChatOpenRouter` and embeddings via `OpenAIEmbeddings`, both through OpenRouter using `OPENROUTER_API_KEY`.
 - Optional reasoning output through `OPENROUTER_REASONING_EFFORT` (code default `medium`).
 - Offline-friendly construction through a placeholder key.
