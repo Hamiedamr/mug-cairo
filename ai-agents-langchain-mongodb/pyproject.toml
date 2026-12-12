@@ -1,0 +1,59 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "mug-cairo-agent"
+version = "0.1.0"
+description = "AI Agents with LangChain and MongoDB Atlas demo for MongoDB User Group Cairo"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0",
+    "langchain>=1.0.0",
+    "langchain-mongodb>=0.6.0",
+    "langchain-openai>=1.0.0",
+    "langchain-openrouter>=0.3.0",
+    "langgraph>=1.0.0",
+    "langgraph-api>=0.19.3",
+    "langgraph-checkpoint-mongodb>=0.2.0",
+    "langgraph-store-mongodb>=0.1.0",
+    "pydantic>=2.10.0",
+    "pydantic-settings>=2.7.0",
+    "pymongo>=4.10.0",
+    "python-dotenv>=1.0.0",
+    "uvicorn[standard]>=0.32.0",
+]
+
+[project.scripts]
+mug-cairo-demo = "mug_cairo_agent.api.app:run"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.0",
+    "langgraph-cli[inmem]>=0.2.0",
+    "pytest>=8.3.0",
+    "ruff>=0.8.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mug_cairo_agent"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+# ASYNC flags blocking calls inside async functions and other asyncio mistakes.
+select = ["E", "F", "I", "UP", "B", "ASYNC", "SIM", "C4", "RUF", "PIE", "RET"]
+
+# Read by Pylance in VS Code and by the pyright CLI (`uvx pyright`).
+[tool.pyright]
+include = ["src", "scripts", "tests"]
+venvPath = "."
+venv = ".venv"
+pythonVersion = "3.11"
+typeCheckingMode = "standard"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
