@@ -106,6 +106,10 @@ The demo has no per-user authentication: any client that can reach the server ca
 3. Click **New Thread (Keep User)** to start a brand-new `thread_id` (fresh `MongoDBSaver` short-term memory) while keeping `user_id` intact.
 4. Click **Verify Cross-Thread Memory** or **Personalized Recommendation** to demonstrate that long-term preferences persist across threads.
 
+## Documentation
+
+Full as-built documentation lives in [docs/](docs/README.md): [Specs, Phases, and Tasks](docs/specs/README.md), [User Stories](docs/user-stories/README.md), and [Modules and Files](docs/modules/README.md).
+
 ## Verification
 
 Run linting, type checking, unit/integration tests, and CLI checks from `ai-agents-langchain-mongodb/`:
